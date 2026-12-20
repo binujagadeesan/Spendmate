@@ -1,0 +1,6 @@
+{
+  "name": "SpendMate",
+  "description": "Personal expense tracker with daily cumulative totals, category budgets, overspending alerts, and Splitwise-style group expense splitting with payment verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

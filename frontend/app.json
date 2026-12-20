@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "SpendMate",
+    "slug": "spendmate",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.spendmate.app"
+    },
+    "android": {
+      "package": "com.spendmate.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#059669"
+      }
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}

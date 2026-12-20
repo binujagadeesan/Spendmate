@@ -1,0 +1,396 @@
+import { FormEvent, useState } from 'react';
+import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
+import { apiRequest } from '../api/client.ts';
+import { BudgetResponse, Category, CategoryBudgetSummary } from '../types.ts';
+import { formatInr, formatMonthLabel, formatShortDate, paiseToRupeesInput } from '../utils/format.ts';
+
+interface BudgetsViewProps {
+  budgetData: BudgetResponse | null;
+  categories: Category[];
+  onChanged: () => void;
+}
+
+const COLOR_OPTIONS = ['#059669', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#0F766E', '#DC2626', '#64748B'];
+
+export function BudgetsView({ budgetData, categories, onChanged }: BudgetsViewProps) {
+  const [editingCat, setEditingCat] = useState<CategoryBudgetSummary | null>(null);
+  const [dailyInput, setDailyInput] = useState('');
+  const [monthlyInput, setMonthlyInput] = useState('');
+  const [savingBudget, setSavingBudget] = useState(false);
+
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatColor, setNewCatColor] = useState('#059669');
+  const [creatingCat, setCreatingCat] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const defaultMap = new Map(categories.map((c) => [c.id, c.isDefault]));
+
+  function openEditBudget(summary: CategoryBudgetSummary) {
+    setError(null);
+    setNotice(null);
+    setEditingCat(summary);
+    setDailyInput(paiseToRupeesInput(summary.dailyLimitPaise));
+    setMonthlyInput(paiseToRupeesInput(summary.monthlyLimitPaise));
+  }
+
+  async function saveBudget(e: FormEvent) {
+    e.preventDefault();
+    if (!editingCat) return;
+    setError(null);
+    setSavingBudget(true);
+    try {
+      await apiRequest('/budgets', {
+        method: 'PUT',
+        body: JSON.stringify({
+          categoryId: editingCat.categoryId,
+          dailyLimitRupees: dailyInput.trim() === '' ? null : Number(dailyInput),
+          monthlyLimitRupees: monthlyInput.trim() === '' ? null : Number(monthlyInput),
+        }),
+      });
+      setNotice(`Saved budgets for ${editingCat.categoryName}.`);
+      setEditingCat(null);
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message || 'Could not save budget.');
+    } finally {
+      setSavingBudget(false);
+    }
+  }
+
+  async function handleCreateCategory(e: FormEvent) {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    setError(null);
+    setNotice(null);
+    setCreatingCat(true);
+    try {
+      await apiRequest('/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: newCatName.trim(), color: newCatColor }),
+      });
+      setNotice(`Added category "${newCatName.trim()}".`);
+      setNewCatName('');
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message || 'Could not add category.');
+    } finally {
+      setCreatingCat(false);
+    }
+  }
+
+  async function handleDeleteCategory(categoryId: string, name: string) {
+    setError(null);
+    setNotice(null);
+    try {
+      await apiRequest(`/categories/${categoryId}`, { method: 'DELETE' });
+      setNotice(`Deleted category "${name}".`);
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message || 'Could not delete category.');
+    }
+  }
+
+  const summaries = budgetData?.summaries || [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+          Budgets & categories
+        </h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+          {budgetData
+            ? `${formatMonthLabel(budgetData.month)} · Daily check for ${formatShortDate(budgetData.date)}`
+            : 'Configure daily and monthly limits per category'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+          <Check className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
+
+      {/* Overall Summary Strip */}
+      {budgetData && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total monthly budget</p>
+            <p className="font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-white">
+              {budgetData.totalMonthlyBudgetPaise > 0 ? formatInr(budgetData.totalMonthlyBudgetPaise) : 'Not set'}
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total spent this month</p>
+            <p className="font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-white">
+              {formatInr(budgetData.totalMonthlySpentPaise)}
+            </p>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-1">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Remaining budget</p>
+            <p
+              className={`font-mono tabular-nums text-2xl font-semibold ${
+                budgetData.remainingMonthlyBudgetPaise !== null && budgetData.remainingMonthlyBudgetPaise < 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-emerald-700 dark:text-emerald-400'
+              }`}
+            >
+              {budgetData.remainingMonthlyBudgetPaise !== null
+                ? formatInr(budgetData.remainingMonthlyBudgetPaise)
+                : '—'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Category Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {summaries.map((item) => {
+          const isOver = item.dailyStatus === 'over' || item.monthlyStatus === 'over';
+          const isWithin = !isOver && (item.dailyStatus === 'within' || item.monthlyStatus === 'within');
+          const isDefault = defaultMap.get(item.categoryId) ?? true;
+          const dailyPct = item.dailyLimitPaise
+            ? Math.min(100, Math.round((item.todaySpentPaise / item.dailyLimitPaise) * 100))
+            : 0;
+          const monthlyPct = item.monthlyLimitPaise
+            ? Math.min(100, Math.round((item.monthSpentPaise / item.monthlyLimitPaise) * 100))
+            : 0;
+
+          return (
+            <div
+              key={item.categoryId}
+              className={`rounded-2xl border p-5 space-y-4 transition-colors ${
+                isOver
+                  ? 'bg-red-50/70 dark:bg-red-950/25 border-red-300 dark:border-red-900/70'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="h-3 w-3 rounded-sm shrink-0"
+                    style={{ backgroundColor: isOver ? '#DC2626' : item.categoryColor }}
+                  />
+                  <div className="min-w-0">
+                    <h2
+                      className={`font-display text-base font-semibold truncate ${
+                        isOver ? 'text-red-800 dark:text-red-200' : 'text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      {item.categoryName}
+                    </h2>
+                    <p
+                      className={`text-xs ${
+                        isOver
+                          ? 'text-red-700 dark:text-red-300 font-medium'
+                          : isWithin
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {isOver ? 'Over budget' : isWithin ? 'Within budget' : 'No budget limit set'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openEditBudget(item)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                  >
+                    Set limit
+                  </button>
+                  {!isDefault && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCategory(item.categoryId, item.categoryName)}
+                      aria-label={`Delete ${item.categoryName}`}
+                      className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-red-600 dark:hover:text-red-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {/* Daily progress */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-slate-400">Daily spending</span>
+                    <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                      {formatInr(item.todaySpentPaise)}
+                      {item.dailyLimitPaise ? ` / ${formatInr(item.dailyLimitPaise)}` : ''}
+                    </span>
+                  </div>
+                  {item.dailyLimitPaise && (
+                    <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${item.dailyStatus === 'over' ? 'bg-red-600' : 'bg-emerald-600'}`}
+                        style={{ width: `${dailyPct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Monthly progress */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-slate-400">Monthly spending</span>
+                    <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                      {formatInr(item.monthSpentPaise)}
+                      {item.monthlyLimitPaise ? ` / ${formatInr(item.monthlyLimitPaise)}` : ''}
+                    </span>
+                  </div>
+                  {item.monthlyLimitPaise && (
+                    <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${item.monthlyStatus === 'over' ? 'bg-red-600' : 'bg-emerald-600'}`}
+                        style={{ width: `${monthlyPct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {item.warningMessage && (
+                <div className="flex items-start gap-2 pt-2 border-t border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{item.warningMessage}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add Custom Category */}
+      <form
+        onSubmit={handleCreateCategory}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+      >
+        <div>
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            Add custom category
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Default categories are included automatically; add custom ones for specific habits.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={60}
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            placeholder="e.g. Gym & Fitness"
+            className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+          />
+
+          <div className="flex items-center gap-1.5">
+            {COLOR_OPTIONS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={`Color ${color}`}
+                onClick={() => setNewCatColor(color)}
+                className={`h-7 w-7 rounded-lg transition-transform ${
+                  newCatColor === color ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-105' : ''
+                }`}
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={creatingCat}
+            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{creatingCat ? 'Adding...' : 'Add category'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Edit Budget Modal */}
+      {editingCat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={saveBudget}
+            className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4"
+          >
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Set budget: {editingCat.categoryName}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Leave blank to remove a limit. Overspending alerts trigger automatically whenever spending exceeds either limit.
+            </p>
+
+            <div className="space-y-1.5">
+              <label htmlFor="budget-daily" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Daily limit (INR)
+              </label>
+              <input
+                id="budget-daily"
+                type="number"
+                min="0"
+                step="1"
+                value={dailyInput}
+                onChange={(e) => setDailyInput(e.target.value)}
+                placeholder="e.g. 100"
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 font-mono tabular-nums text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="budget-monthly" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Monthly limit (INR)
+              </label>
+              <input
+                id="budget-monthly"
+                type="number"
+                min="0"
+                step="1"
+                value={monthlyInput}
+                onChange={(e) => setMonthlyInput(e.target.value)}
+                placeholder="e.g. 3000"
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 font-mono tabular-nums text-sm"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingCat(null)}
+                className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingBudget}
+                className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+              >
+                {savingBudget ? 'Saving...' : 'Save budget'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
