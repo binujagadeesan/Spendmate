@@ -329,7 +329,11 @@ function SpendMateShell() {
             </ViewErrorBoundary>
           )}
 
-          {activeTab === 'reports' && <ReportsView />}
+          {activeTab === 'reports' && (
+            <ViewErrorBoundary viewName="Reports" onBack={() => setActiveTab('dashboard')}>
+              <ReportsView />
+            </ViewErrorBoundary>
+          )}
 
           {activeTab === 'settings' && <SettingsView />}
         </main>

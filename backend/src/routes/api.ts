@@ -1095,6 +1095,8 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
     ? todayStr
     : reportType === 'weekly'
     ? addDaysStr(todayStr, -6)
+    : reportType === 'yearly'
+    ? `${todayStr.slice(0, 4)}-01-01`
     : `${monthFromDate(todayStr)}-01`;
   const endParam = typeof req.query.endDate === 'string' && isValidDateStr(req.query.endDate)
     ? req.query.endDate
@@ -1111,6 +1113,128 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
   const inRangeExpenses = expenses.filter(
     (e) => e.date >= startParam && e.date <= endParam && !isFutureDate(e.date, todayStr)
   );
+
+  if (reportType === 'yearly') {
+    const cappedEnd = endParam <= todayStr ? endParam : todayStr;
+    const monthBuckets = new Map<
+      string,
+      { month: string; transactionCount: number; expensePaise: number; recoveredPaise: number }
+    >();
+
+    if (startParam <= cappedEnd) {
+      let [y, m] = startParam.slice(0, 7).split('-').map(Number);
+      const [endY, endM] = cappedEnd.slice(0, 7).split('-').map(Number);
+      let count = 0;
+      while ((y < endY || (y === endY && m <= endM)) && count < 60) {
+        const key = `${y}-${String(m).padStart(2, '0')}`;
+        monthBuckets.set(key, {
+          month: key,
+          transactionCount: 0,
+          expensePaise: 0,
+          recoveredPaise: 0,
+        });
+        m += 1;
+        if (m > 12) {
+          m = 1;
+          y += 1;
+        }
+        count += 1;
+      }
+    }
+
+    for (const exp of inRangeExpenses) {
+      const key = monthFromDate(exp.date);
+      const bucket = monthBuckets.get(key) || {
+        month: key,
+        transactionCount: 0,
+        expensePaise: 0,
+        recoveredPaise: 0,
+      };
+      bucket.transactionCount += 1;
+      bucket.expensePaise += exp.amountPaise;
+      monthBuckets.set(key, bucket);
+    }
+
+    for (const g of groups) {
+      const data = await store.listGroupData(g.id);
+      const myMember = data.members.find(
+        (mem) =>
+          mem.userId === user.id ||
+          (mem.email && mem.email.toLowerCase() === user.email.toLowerCase())
+      );
+      if (!myMember) continue;
+      for (const p of data.payments) {
+        if (p.status !== 'verified' || p.toMemberId !== myMember.id) continue;
+        const pDate = (p.verifiedAt || p.createdAt).slice(0, 10);
+        if (!isValidDateStr(pDate) || pDate < startParam || pDate > endParam || isFutureDate(pDate, todayStr)) {
+          continue;
+        }
+        const key = monthFromDate(pDate);
+        const bucket = monthBuckets.get(key) || {
+          month: key,
+          transactionCount: 0,
+          expensePaise: 0,
+          recoveredPaise: 0,
+        };
+        bucket.recoveredPaise += p.amountPaise;
+        monthBuckets.set(key, bucket);
+      }
+    }
+
+    let runningExpenses = 0;
+    let totalRecoveredPaise = 0;
+    let totalTransactions = 0;
+    const rows = Array.from(monthBuckets.values())
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .map((b) => {
+        runningExpenses += b.expensePaise;
+        totalRecoveredPaise += b.recoveredPaise;
+        totalTransactions += b.transactionCount;
+        return {
+          month: b.month,
+          transactionCount: b.transactionCount,
+          expensePaise: b.expensePaise,
+          recoveredPaise: b.recoveredPaise,
+          netOutflowPaise: b.expensePaise - b.recoveredPaise,
+          cumulativeExpensePaise: runningExpenses,
+        };
+      });
+
+    const summary = {
+      totalExpensePaise: runningExpenses,
+      totalRecoveredPaise,
+      totalNetOutflowPaise: runningExpenses - totalRecoveredPaise,
+      transactionCount: totalTransactions,
+    };
+
+    if (format === 'csv') {
+      const csv = buildCsv(
+        ['Month', 'Transactions', 'Expenses (INR)', 'Group Recovered (INR)', 'Net Outflow (INR)', 'Cumulative Expenses (INR)'],
+        rows.map((r) => [
+          r.month,
+          r.transactionCount,
+          paiseToRupees(r.expensePaise).toFixed(2),
+          paiseToRupees(r.recoveredPaise).toFixed(2),
+          paiseToRupees(r.netOutflowPaise).toFixed(2),
+          paiseToRupees(r.cumulativeExpensePaise).toFixed(2),
+        ])
+      );
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="spendmate-yearly-report-${startParam}-to-${endParam}.csv"`);
+      res.send(csv);
+      return;
+    }
+
+    res.json({
+      type: 'yearly',
+      startDate: startParam,
+      endDate: endParam,
+      totalPaise: runningExpenses,
+      summary,
+      rows,
+    });
+    return;
+  }
 
   if (reportType === 'category') {
     const sums = new Map<string, { name: string; color: string; totalPaise: number; count: number }>();

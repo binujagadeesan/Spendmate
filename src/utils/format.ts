@@ -28,6 +28,7 @@ export function getCurrentMonthStr(): string {
 }
 
 export function formatShortDate(dateStr: string): string {
+  if (typeof dateStr !== 'string' || !dateStr) return '-';
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
   const dt = new Date(y, m - 1, d);
@@ -35,6 +36,7 @@ export function formatShortDate(dateStr: string): string {
 }
 
 export function formatFullDate(dateStr: string): string {
+  if (typeof dateStr !== 'string' || !dateStr) return '-';
   const [y, m, d] = dateStr.split('-').map(Number);
   if (!y || !m || !d) return dateStr;
   const dt = new Date(y, m - 1, d);
@@ -42,6 +44,7 @@ export function formatFullDate(dateStr: string): string {
 }
 
 export function formatMonthLabel(monthStr: string): string {
+  if (typeof monthStr !== 'string' || !monthStr) return '-';
   const [y, m] = monthStr.split('-').map(Number);
   if (!y || !m) return monthStr;
   const dt = new Date(y, m - 1, 1);
@@ -49,6 +52,7 @@ export function formatMonthLabel(monthStr: string): string {
 }
 
 export function formatMonthShort(monthStr: string): string {
+  if (typeof monthStr !== 'string' || !monthStr) return '-';
   const [y, m] = monthStr.split('-').map(Number);
   if (!y || !m) return monthStr;
   const dt = new Date(y, m - 1, 1);

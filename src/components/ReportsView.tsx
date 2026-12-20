@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { apiRequest, downloadCsvReport } from '../api/client.ts';
-import { formatInr, formatShortDate, getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
+import { formatInr, formatMonthShort, formatShortDate, getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
 
-type ReportType = 'daily' | 'weekly' | 'monthly' | 'category' | 'group' | 'outstanding';
+type ReportType = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'category' | 'group' | 'outstanding';
 
 interface ReportResponse {
   type: ReportType;
   startDate: string;
   endDate: string;
   totalPaise: number;
+  summary?: {
+    totalExpensePaise: number;
+    totalRecoveredPaise: number;
+    totalNetOutflowPaise: number;
+    transactionCount: number;
+  };
   rows: Array<Record<string, any>>;
 }
 
@@ -17,6 +23,7 @@ const REPORT_TYPES: Array<{ id: ReportType; label: string }> = [
   { id: 'daily', label: 'Daily' },
   { id: 'weekly', label: 'Weekly' },
   { id: 'monthly', label: 'Monthly' },
+  { id: 'yearly', label: 'Yearly revenue' },
   { id: 'category', label: 'Category' },
   { id: 'group', label: 'Group' },
   { id: 'outstanding', label: 'Outstanding' },
@@ -30,6 +37,9 @@ function defaultRangeFor(type: ReportType): { start: string; end: string } {
     dt.setDate(dt.getDate() - 6);
     const start = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     return { start, end: today };
+  }
+  if (type === 'yearly') {
+    return { start: `${today.slice(0, 4)}-01-01`, end: today };
   }
   return { start: `${getCurrentMonthStr()}-01`, end: today };
 }
@@ -65,6 +75,7 @@ export function ReportsView() {
 
   function handleSelectType(next: ReportType) {
     setType(next);
+    setData(null);
     const range = defaultRangeFor(next);
     setStartDate(range.start);
     setEndDate(range.end);
@@ -166,20 +177,102 @@ export function ReportsView() {
           </div>
           <div className="text-right">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {type === 'outstanding' ? 'Total outstanding' : 'Total amount'}
+              {type === 'outstanding'
+                ? 'Total outstanding'
+                : type === 'yearly'
+                ? 'Total net outflow'
+                : 'Total amount'}
             </p>
             <p className={`font-mono tabular-nums text-lg font-semibold ${type === 'outstanding' && (data?.totalPaise || 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
-              {formatInr(data?.totalPaise || 0)}
+              {type === 'yearly' && data?.summary
+                ? formatInr(data.summary.totalNetOutflowPaise)
+                : formatInr(data?.totalPaise || 0)}
             </p>
           </div>
         </div>
 
+        {type === 'yearly' && data?.summary && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Yearly expenses</p>
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
+                {formatInr(data.summary.totalExpensePaise)}
+              </p>
+            </div>
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Group recovered</p>
+              <p className="font-mono tabular-nums text-base font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                {formatInr(data.summary.totalRecoveredPaise)}
+              </p>
+            </div>
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Transactions</p>
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
+                {data.summary.transactionCount}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {type === 'yearly' && (
+          <p className="px-5 py-2.5 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
+            Summarizes monthly expenses and verified group payments received. SpendMate does not track separate income entries yet.
+          </p>
+        )}
+
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading report...</div>
-        ) : !data || data.rows.length === 0 ? (
+        ) : !data || data.type !== type || !Array.isArray(data.rows) ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading report...</div>
+        ) : data.rows.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             No records found for this date range.
           </div>
+        ) : type === 'yearly' ? (
+          data.rows.some((r) => typeof r.month === 'string') ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500">
+                    <th className="py-3 px-5">Month</th>
+                    <th className="py-3 px-4 text-right">Transactions</th>
+                    <th className="py-3 px-4 text-right">Expenses</th>
+                    <th className="py-3 px-4 text-right">Group recovered</th>
+                    <th className="py-3 px-4 text-right">Net outflow</th>
+                    <th className="py-3 px-5 text-right">Cumulative</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {data.rows.map((r, idx) => (
+                    <tr key={r.month || idx}>
+                      <td className="py-3 px-5 whitespace-nowrap font-medium text-slate-900 dark:text-white">
+                        {formatMonthShort(r.month)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                        {r.transactionCount ?? 0}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                        {formatInr(r.expensePaise || 0)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {formatInr(r.recoveredPaise || 0)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                        {formatInr(r.netOutflowPaise || 0)}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                        {formatInr(r.cumulativeExpensePaise || 0)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="p-8 text-center text-sm text-amber-700 dark:text-amber-400">
+              Backend needs a restart to load the yearly report format. Stop and re-run <code className="font-mono">npm run dev</code>, then refresh this page.
+            </div>
+          )
         ) : type === 'category' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
