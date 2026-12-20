@@ -11,6 +11,24 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+
+  html.dark input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: brightness(0) invert(0.92);
+    opacity: 0.9;
+  }
+
+  html.dark input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
   }
 
   h1, h2, h3, h4, .font-display {
