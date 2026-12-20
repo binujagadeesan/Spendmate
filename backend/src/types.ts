@@ -14,6 +14,9 @@ export const DEFAULT_CATEGORIES: Array<{ name: string; color: string }> = [
   { name: 'Rent', color: '#0F766E' },
   { name: 'Electricity', color: '#CA8A04' },
   { name: 'Medical', color: '#DC2626' },
+  { name: 'Credit card', color: '#4F46E5' },
+  { name: 'GYM', color: '#0D9488' },
+  { name: 'Hotel', color: '#E11D48' },
   { name: 'Others', color: '#64748B' },
 ];
 
