@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode, useCallback, useEffect, useState } from 'react';
+import { Component, ErrorInfo, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   FileSpreadsheet,
   LayoutDashboard,
@@ -116,9 +116,11 @@ function SpendMateShell() {
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const refreshSeqRef = useRef(0);
 
   const refreshAll = useCallback(async () => {
     if (!user) return;
+    const seq = ++refreshSeqRef.current;
     setLoading(true);
     setError(null);
     const today = getLocalTodayStr();
@@ -133,16 +135,62 @@ function SpendMateShell() {
           `/budgets?date=${selectedDate}&month=${selectedMonth}&today=${today}`
         ),
       ]);
+      // Ignore stale responses if a newer refresh was triggered while in flight.
+      if (seq !== refreshSeqRef.current) return;
       setDashboard(dashRes);
       setCategories(catRes.categories);
       setExpenses(expRes.expenses);
       setBudgetData(budRes);
     } catch (err) {
+      if (seq !== refreshSeqRef.current) return;
       setError((err as Error).message || 'Could not load SpendMate data.');
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [user, selectedDate, selectedMonth]);
+
+  const handleCategoryCreated = useCallback(
+    (category: Category) => {
+      setCategories((prev) => {
+        const map = new Map<string, Category>();
+        for (const c of prev) map.set(c.id, c);
+        map.set(category.id, category);
+        return Array.from(map.values()).sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        );
+      });
+      setBudgetData((prev) => {
+        if (!prev) return prev;
+        if (prev.summaries.some((s) => s.categoryId === category.id)) return prev;
+        const nextSummaries = [
+          ...prev.summaries,
+          {
+            categoryId: category.id,
+            categoryName: category.name,
+            categoryColor: category.color,
+            todaySpentPaise: 0,
+            monthSpentPaise: 0,
+            dailyLimitPaise: null,
+            monthlyLimitPaise: null,
+            dailyStatus: 'none' as const,
+            monthlyStatus: 'none' as const,
+            dailyExceededByPaise: 0,
+            monthlyExceededByPaise: 0,
+            dailyRemainingPaise: null,
+            monthlyRemainingPaise: null,
+            warningMessage: null,
+          },
+        ].sort((a, b) =>
+          a.categoryName.localeCompare(b.categoryName, undefined, { sensitivity: 'base' })
+        );
+        return { ...prev, summaries: nextSummaries };
+      });
+      refreshAll();
+    },
+    [refreshAll]
+  );
 
   useEffect(() => {
     if (user) {
@@ -372,6 +420,7 @@ function SpendMateShell() {
               budgetData={budgetData}
               categories={categories}
               onChanged={refreshAll}
+              onCategoryCreated={handleCategoryCreated}
             />
           )}
 
@@ -424,6 +473,7 @@ function SpendMateShell() {
           setEditingExpense(null);
         }}
         onSaved={refreshAll}
+        onCategoryCreated={handleCategoryCreated}
         categories={categories}
         editingExpense={editingExpense}
         defaultDate={selectedDate}

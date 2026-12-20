@@ -8,11 +8,12 @@ interface BudgetsViewProps {
   budgetData: BudgetResponse | null;
   categories: Category[];
   onChanged: () => void;
+  onCategoryCreated?: (category: Category) => void;
 }
 
 const COLOR_OPTIONS = ['#059669', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#0F766E', '#DC2626', '#64748B'];
 
-export function BudgetsView({ budgetData, categories, onChanged }: BudgetsViewProps) {
+export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreated }: BudgetsViewProps) {
   const [editingCat, setEditingCat] = useState<CategoryBudgetSummary | null>(null);
   const [dailyInput, setDailyInput] = useState('');
   const [monthlyInput, setMonthlyInput] = useState('');
@@ -66,13 +67,17 @@ export function BudgetsView({ budgetData, categories, onChanged }: BudgetsViewPr
     setNotice(null);
     setCreatingCat(true);
     try {
-      await apiRequest('/categories', {
+      const res = await apiRequest<{ category: Category }>('/categories', {
         method: 'POST',
         body: JSON.stringify({ name: newCatName.trim(), color: newCatColor }),
       });
-      setNotice(`Added category "${newCatName.trim()}".`);
+      setNotice(`Added category "${res.category.name}".`);
       setNewCatName('');
-      onChanged();
+      if (onCategoryCreated) {
+        onCategoryCreated(res.category);
+      } else {
+        onChanged();
+      }
     } catch (err) {
       setError((err as Error).message || 'Could not add category.');
     } finally {

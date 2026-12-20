@@ -44,6 +44,11 @@ export function createApiApp(): Express {
   );
 
   app.use(express.json({ limit: '512kb' }));
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
   app.use('/api', apiRouter);
 
   app.use('/api', (_req, res) => {

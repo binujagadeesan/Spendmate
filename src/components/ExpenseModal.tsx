@@ -8,6 +8,7 @@ interface ExpenseModalProps {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
+  onCategoryCreated?: (category: Category) => void;
   categories: Category[];
   editingExpense?: Expense | null;
   defaultDate?: string;
@@ -19,6 +20,7 @@ export function ExpenseModal({
   open,
   onClose,
   onSaved,
+  onCategoryCreated,
   categories,
   editingExpense,
   defaultDate,
@@ -89,7 +91,11 @@ export function ExpenseModal({
       setCategoryId(res.category.id);
       setNewCatName('');
       setShowNewCat(false);
-      onSaved();
+      if (onCategoryCreated) {
+        onCategoryCreated(res.category);
+      } else {
+        onSaved();
+      }
     } catch (err) {
       setError((err as Error).message || 'Could not add category.');
     } finally {

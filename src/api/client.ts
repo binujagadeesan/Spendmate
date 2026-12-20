@@ -59,6 +59,7 @@ export async function apiRequest<T>(
     try {
       response = await fetch(`${API_BASE}${path}`, {
         ...options,
+        cache: 'no-store',
         credentials: 'same-origin',
         headers,
       });
@@ -111,6 +112,7 @@ export async function downloadReportFile(path: string, filename: string): Promis
     headers.Authorization = `Bearer ${memoryToken}`;
   }
   const response = await fetch(`${API_BASE}${path}`, {
+    cache: 'no-store',
     credentials: 'same-origin',
     headers,
   });
