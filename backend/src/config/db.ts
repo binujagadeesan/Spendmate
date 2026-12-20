@@ -3,6 +3,10 @@ import { env } from './env.ts';
 
 let mongoConnected = false;
 
+export function hasMongoUri(): boolean {
+  return Boolean(env.mongoUri);
+}
+
 export function isMongoConnected(): boolean {
   return mongoConnected && mongoose.connection.readyState === 1;
 }
@@ -17,16 +21,27 @@ export async function connectDatabase(): Promise<boolean> {
     return true;
   }
 
-  try {
-    await mongoose.connect(env.mongoUri, {
-      serverSelectionTimeoutMS: 5000,
-    });
-    mongoConnected = true;
-    console.log('[SpendMate] Connected to MongoDB.');
-    return true;
-  } catch (err) {
-    mongoConnected = false;
-    console.error('[SpendMate] MongoDB connection failed; falling back to local file store.', (err as Error).message);
-    return false;
+  // Retry once on transient serverless cold-start issues. Never silently fall
+  // back to the ephemeral /tmp store when MONGODB_URI is explicitly configured.
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      await mongoose.connect(env.mongoUri, {
+        serverSelectionTimeoutMS: 10000,
+        bufferCommands: false,
+      });
+      mongoConnected = true;
+      console.log('[SpendMate] Connected to MongoDB.');
+      return true;
+    } catch (err) {
+      mongoConnected = false;
+      console.error(
+        `[SpendMate] MongoDB connection attempt ${attempt} failed:`,
+        (err as Error).message
+      );
+      if (attempt === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+    }
   }
+  return false;
 }

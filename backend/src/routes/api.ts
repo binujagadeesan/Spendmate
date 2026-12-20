@@ -233,8 +233,13 @@ apiRouter.post('/auth/change-password', async (req: AuthRequest, res: Response) 
 
 // ---------- CATEGORIES ----------
 apiRouter.get('/categories', async (req: AuthRequest, res: Response) => {
-  const categories = await store.listCategories(req.userId!);
-  res.json({ categories });
+  try {
+    const categories = await store.listCategories(req.userId!);
+    res.json({ categories });
+  } catch (err) {
+    console.error('[SpendMate] GET /categories failed:', (err as Error).message);
+    res.status(500).json({ error: 'Could not load categories.' });
+  }
 });
 
 const categorySchema = z.object({
@@ -319,38 +324,46 @@ const expenseSchema = z.object({
 });
 
 apiRouter.post('/expenses', async (req: AuthRequest, res: Response) => {
-  const parsed = expenseSchema.safeParse({
-    ...req.body,
-    amountRupees: Number(req.body?.amountRupees),
-  });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid expense data.' });
-    return;
+  try {
+    const parsed = expenseSchema.safeParse({
+      ...req.body,
+      amountRupees: Number(req.body?.amountRupees),
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid expense data.' });
+      return;
+    }
+    const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
+    if (!cat) {
+      console.warn(
+        `[SpendMate] Category not found on POST /expenses (storage=${isMongoConnected() ? 'mongodb' : 'local'}, userId=${req.userId}, categoryId=${parsed.data.categoryId})`
+      );
+      res.status(404).json({ error: 'Selected category was not found.' });
+      return;
+    }
+    const amountPaise = rupeesToPaise(parsed.data.amountRupees);
+    if (amountPaise <= 0) {
+      res.status(400).json({ error: 'Amount must be at least ₹0.01.' });
+      return;
+    }
+    const expense = await store.createExpense(req.userId!, {
+      categoryId: cat.id,
+      amountPaise,
+      date: parsed.data.date,
+      description: parsed.data.description,
+      paymentMethod: parsed.data.paymentMethod,
+    });
+    res.status(201).json({
+      expense: {
+        ...expense,
+        categoryName: cat.name,
+        categoryColor: cat.color,
+      },
+    });
+  } catch (err) {
+    console.error('[SpendMate] POST /expenses failed:', (err as Error).message);
+    res.status(500).json({ error: 'Could not save expense.' });
   }
-  const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
-  if (!cat) {
-    res.status(404).json({ error: 'Selected category was not found.' });
-    return;
-  }
-  const amountPaise = rupeesToPaise(parsed.data.amountRupees);
-  if (amountPaise <= 0) {
-    res.status(400).json({ error: 'Amount must be at least ₹0.01.' });
-    return;
-  }
-  const expense = await store.createExpense(req.userId!, {
-    categoryId: cat.id,
-    amountPaise,
-    date: parsed.data.date,
-    description: parsed.data.description,
-    paymentMethod: parsed.data.paymentMethod,
-  });
-  res.status(201).json({
-    expense: {
-      ...expense,
-      categoryName: cat.name,
-      categoryColor: cat.color,
-    },
-  });
 });
 
 const expenseUpdateSchema = expenseSchema.partial();

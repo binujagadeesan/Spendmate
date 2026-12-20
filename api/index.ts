@@ -1,5 +1,5 @@
 import { createApiApp } from '../backend/src/app.ts';
-import { connectDatabase } from '../backend/src/config/db.ts';
+import { connectDatabase, hasMongoUri } from '../backend/src/config/db.ts';
 
 const app = createApiApp();
 let dbPromise: Promise<boolean> | null = null;
@@ -23,6 +23,16 @@ function ensureDatabase(): Promise<boolean> {
 }
 
 export default async function handler(req: any, res: any) {
-  await ensureDatabase();
+  const connected = await ensureDatabase();
+  if (hasMongoUri() && !connected) {
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify({
+        error: 'Database is temporarily unavailable. Please try again in a moment.',
+      })
+    );
+    return;
+  }
   return app(req, res);
 }

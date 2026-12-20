@@ -132,6 +132,15 @@ function SpendMateShell() {
   useEffect(() => {
     if (user) {
       refreshAll();
+    } else {
+      setDashboard(null);
+      setCategories([]);
+      setExpenses([]);
+      setBudgetData(null);
+      setError(null);
+      setExpenseModalOpen(false);
+      setEditingExpense(null);
+      setActiveTab('dashboard');
     }
   }, [user, refreshAll]);
 

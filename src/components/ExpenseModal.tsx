@@ -47,7 +47,14 @@ export function ExpenseModal({
       setDescription('');
       setPaymentMethod('UPI');
     }
-  }, [open, editingExpense, categories, defaultDate]);
+  }, [open, editingExpense, defaultDate]);
+
+  useEffect(() => {
+    if (!open || !categoryId) return;
+    if (categories.length > 0 && !categories.some((cat) => cat.id === categoryId)) {
+      setCategoryId('');
+    }
+  }, [open, categories, categoryId]);
 
   if (!open) return null;
 

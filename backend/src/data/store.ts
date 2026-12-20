@@ -324,7 +324,7 @@ export const store = {
   ): Promise<UserRecord | null> {
     if (isMongoConnected()) {
       if (!isValidObjectId(id)) return null;
-      const doc = await UserModel.findByIdAndUpdate(id, { $set: patch }, { new: true }).lean();
+      const doc = await UserModel.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).lean();
       return doc ? mapUser(doc) : null;
     }
     const db = loadLocalDb();
@@ -362,7 +362,12 @@ export const store = {
             { ordered: false }
           );
         } catch (err: any) {
-          if (err?.code !== 11000) throw err;
+          const allDuplicate =
+            err?.code === 11000 ||
+            (Array.isArray(err?.writeErrors) &&
+              err.writeErrors.length > 0 &&
+              err.writeErrors.every((we: any) => we?.code === 11000));
+          if (!allDuplicate) throw err;
         }
         const updatedDocs = await CategoryModel.find({ userId }).sort({ isDefault: -1, name: 1 }).lean();
         return updatedDocs.map(mapCategory);
@@ -511,7 +516,7 @@ export const store = {
       const doc = await ExpenseModel.findOneAndUpdate(
         { _id: expenseId, userId },
         { $set: patch },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
       return doc ? mapExpense(doc) : null;
     }
@@ -561,7 +566,7 @@ export const store = {
       const doc = await BudgetModel.findOneAndUpdate(
         { userId, categoryId },
         { $set: { dailyLimitPaise, monthlyLimitPaise } },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: 'after' }
       ).lean();
       return mapBudget(doc);
     }
@@ -853,7 +858,7 @@ export const store = {
       const expDoc = await GroupExpenseModel.findOneAndUpdate(
         { _id: expenseId, groupId },
         { $set: patch },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
       if (!expDoc) return null;
 
@@ -979,7 +984,7 @@ export const store = {
       const updated = await ExpenseSplitModel.findByIdAndUpdate(
         splitId,
         { $set: { verifiedPaidPaise, pendingClaimPaise, status } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
       return updated ? mapSplit(updated) : null;
     }
@@ -1052,7 +1057,7 @@ export const store = {
       const doc = await PaymentModel.findOneAndUpdate(
         { _id: paymentId, groupId },
         { $set: { status, verifiedByUserId, verifiedAt: now } },
-        { new: true }
+        { returnDocument: 'after' }
       ).lean();
       if (!doc) return null;
       const split = await this.recomputeSplitTotals(String((doc as any).splitId), false);
