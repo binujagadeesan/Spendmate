@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { Category, Expense, PaymentMethod } from '../types.ts';
 import { getLocalTodayStr, paiseToRupeesInput } from '../utils/format.ts';
@@ -30,10 +30,26 @@ export function ExpenseModal({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showNewCat, setShowNewCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [addedCats, setAddedCats] = useState<Category[]>([]);
+
+  const allCategories = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const c of categories) map.set(c.id, c);
+    for (const c of addedCats) map.set(c.id, c);
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+    );
+  }, [categories, addedCats]);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setShowNewCat(false);
+    setNewCatName('');
+    setAddedCats([]);
     if (editingExpense) {
       setAmountRupees(paiseToRupeesInput(editingExpense.amountPaise));
       setCategoryId(editingExpense.categoryId);
@@ -51,10 +67,35 @@ export function ExpenseModal({
 
   useEffect(() => {
     if (!open || !categoryId) return;
-    if (categories.length > 0 && !categories.some((cat) => cat.id === categoryId)) {
+    if (allCategories.length > 0 && !allCategories.some((cat) => cat.id === categoryId)) {
       setCategoryId('');
     }
-  }, [open, categories, categoryId]);
+  }, [open, allCategories, categoryId]);
+
+  async function handleQuickAddCategory() {
+    const trimmed = newCatName.trim();
+    if (trimmed.length < 2) {
+      setError('Category name must be at least 2 characters.');
+      return;
+    }
+    setError(null);
+    setCreatingCat(true);
+    try {
+      const res = await apiRequest<{ category: Category }>('/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: trimmed, color: '#059669' }),
+      });
+      setAddedCats((prev) => [...prev, res.category]);
+      setCategoryId(res.category.id);
+      setNewCatName('');
+      setShowNewCat(false);
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message || 'Could not add category.');
+    } finally {
+      setCreatingCat(false);
+    }
+  }
 
   if (!open) return null;
 
@@ -160,9 +201,22 @@ export function ExpenseModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor="exp-category" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Category <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="exp-category" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Category <span className="text-red-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setShowNewCat((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{showNewCat ? 'Close' : 'New'}</span>
+                </button>
+              </div>
               <select
                 id="exp-category"
                 value={categoryId}
@@ -175,12 +229,32 @@ export function ExpenseModal({
                 <option value="" disabled>
                   Select category...
                 </option>
-                {categories.map((cat) => (
+                {allCategories.map((cat) => (
                   <option key={cat.id} value={cat.id} className="text-slate-900 dark:text-white">
                     {cat.name}
                   </option>
                 ))}
               </select>
+              {showNewCat && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <input
+                    type="text"
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    placeholder="New category name"
+                    maxLength={60}
+                    className="flex-1 min-w-0 h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingCat}
+                    onClick={handleQuickAddCategory}
+                    className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap"
+                  >
+                    {creatingCat ? '...' : 'Add'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

@@ -346,8 +346,11 @@ export const store = {
 
   // ---------- CATEGORIES ----------
   async listCategories(userId: string): Promise<CategoryRecord[]> {
+    const sortByName = (list: CategoryRecord[]) =>
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
     if (isMongoConnected()) {
-      const existingDocs = await CategoryModel.find({ userId }).sort({ isDefault: -1, name: 1 }).lean();
+      const existingDocs = await CategoryModel.find({ userId }).lean();
       const existingNames = new Set(existingDocs.map((d: any) => String(d.name).trim().toLowerCase()));
       const missing = DEFAULT_CATEGORIES.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
       if (missing.length > 0) {
@@ -369,10 +372,10 @@ export const store = {
               err.writeErrors.every((we: any) => we?.code === 11000));
           if (!allDuplicate) throw err;
         }
-        const updatedDocs = await CategoryModel.find({ userId }).sort({ isDefault: -1, name: 1 }).lean();
-        return updatedDocs.map(mapCategory);
+        const updatedDocs = await CategoryModel.find({ userId }).lean();
+        return sortByName(updatedDocs.map(mapCategory));
       }
-      return existingDocs.map(mapCategory);
+      return sortByName(existingDocs.map(mapCategory));
     }
     const db = loadLocalDb();
     const userCategories = db.categories.filter((c) => c.userId === userId);
@@ -392,9 +395,7 @@ export const store = {
       }
       persistLocalDb(db);
     }
-    return db.categories
-      .filter((c) => c.userId === userId)
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name));
+    return sortByName(db.categories.filter((c) => c.userId === userId));
   },
 
   async findCategoryById(userId: string, categoryId: string): Promise<CategoryRecord | null> {
