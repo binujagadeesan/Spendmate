@@ -835,6 +835,89 @@ export const store = {
     return { expense, splits };
   },
 
+  async updateGroupExpenseWithSplits(
+    groupId: string,
+    expenseId: string,
+    patch: {
+      paidByMemberId: string;
+      title: string;
+      description: string;
+      amountPaise: number;
+      date: string;
+      splitType: SplitType;
+    },
+    splitsInput: Array<{ memberId: string; sharePaise: number }> | null
+  ): Promise<{ expense: GroupExpenseRecord; splits: ExpenseSplitRecord[] } | null> {
+    if (isMongoConnected()) {
+      if (!isValidObjectId(expenseId)) return null;
+      const expDoc = await GroupExpenseModel.findOneAndUpdate(
+        { _id: expenseId, groupId },
+        { $set: patch },
+        { new: true }
+      ).lean();
+      if (!expDoc) return null;
+
+      if (splitsInput !== null) {
+        await ExpenseSplitModel.deleteMany({ groupId, groupExpenseId: expenseId });
+        const splitDocs = await ExpenseSplitModel.insertMany(
+          splitsInput.map((s) => {
+            const isPayer = s.memberId === patch.paidByMemberId;
+            return {
+              groupId,
+              groupExpenseId: expenseId,
+              memberId: s.memberId,
+              sharePaise: s.sharePaise,
+              verifiedPaidPaise: isPayer ? s.sharePaise : 0,
+              pendingClaimPaise: 0,
+              status: isPayer ? 'paid' : 'unpaid',
+            };
+          })
+        );
+        return { expense: mapGroupExpense(expDoc), splits: splitDocs.map(mapSplit) };
+      }
+
+      const existingSplits = await ExpenseSplitModel.find({ groupId, groupExpenseId: expenseId }).lean();
+      return { expense: mapGroupExpense(expDoc), splits: existingSplits.map(mapSplit) };
+    }
+
+    const db = loadLocalDb();
+    const idx = db.groupExpenses.findIndex((e) => e.id === expenseId && e.groupId === groupId);
+    if (idx === -1) return null;
+
+    db.groupExpenses[idx] = {
+      ...db.groupExpenses[idx],
+      ...patch,
+    };
+
+    let resultSplits: ExpenseSplitRecord[];
+    if (splitsInput !== null) {
+      db.expenseSplits = db.expenseSplits.filter(
+        (s) => !(s.groupId === groupId && s.groupExpenseId === expenseId)
+      );
+      resultSplits = splitsInput.map((s) => {
+        const isPayer = s.memberId === patch.paidByMemberId;
+        return {
+          id: generateId(),
+          groupId,
+          groupExpenseId: expenseId,
+          memberId: s.memberId,
+          sharePaise: s.sharePaise,
+          verifiedPaidPaise: isPayer ? s.sharePaise : 0,
+          pendingClaimPaise: 0,
+          status: isPayer ? 'paid' : 'unpaid',
+        };
+      });
+      db.expenseSplits.push(...resultSplits);
+    } else {
+      resultSplits = db.expenseSplits.filter(
+        (s) => s.groupId === groupId && s.groupExpenseId === expenseId
+      );
+    }
+
+    persistLocalDb(db);
+    return { expense: db.groupExpenses[idx], splits: resultSplits };
+  },
+
   async findPaymentByIdempotencyKey(key: string): Promise<PaymentRecord | null> {
     if (isMongoConnected()) {
       const doc = await PaymentModel.findOne({ idempotencyKey: key }).lean();

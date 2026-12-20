@@ -55,14 +55,14 @@ export async function apiRequest<T>(
   return data as T;
 }
 
-export async function downloadCsvReport(path: string, filename: string): Promise<void> {
+export async function downloadReportFile(path: string, filename: string): Promise<void> {
   const headers: Record<string, string> = {};
   if (memoryToken) {
     headers.Authorization = `Bearer ${memoryToken}`;
   }
   const response = await fetch(`${API_BASE}${path}`, { headers });
   if (!response.ok) {
-    let msg = 'Could not export CSV report.';
+    let msg = 'Could not export Excel report.';
     try {
       const errData = await response.json();
       if (errData?.error) msg = errData.error;
@@ -81,3 +81,5 @@ export async function downloadCsvReport(path: string, filename: string): Promise
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export const downloadCsvReport = downloadReportFile;

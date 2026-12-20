@@ -25,7 +25,7 @@ export function ExpenseModal({
 }: ExpenseModalProps) {
   const [amountRupees, setAmountRupees] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [date, setDate] = useState(getLocalTodayStr());
+  const [date, setDate] = useState('');
   const [description, setDescription] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
   const [loading, setLoading] = useState(false);
@@ -42,8 +42,8 @@ export function ExpenseModal({
       setPaymentMethod(editingExpense.paymentMethod);
     } else {
       setAmountRupees('');
-      setCategoryId(categories[0]?.id || '');
-      setDate(defaultDate || getLocalTodayStr());
+      setCategoryId('');
+      setDate('');
       setDescription('');
       setPaymentMethod('UPI');
     }
@@ -51,7 +51,7 @@ export function ExpenseModal({
 
   if (!open) return null;
 
-  const isFutureSelection = date > getLocalTodayStr();
+  const isFutureSelection = Boolean(date) && date > getLocalTodayStr();
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -63,6 +63,10 @@ export function ExpenseModal({
     }
     if (!categoryId) {
       setError('Select a category.');
+      return;
+    }
+    if (!date) {
+      setError('Select a date.');
       return;
     }
     setLoading(true);
@@ -150,17 +154,22 @@ export function ExpenseModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="exp-category" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Category
+                Category <span className="text-red-500">*</span>
               </label>
               <select
                 id="exp-category"
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 required
-                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                className={`w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600 ${
+                  categoryId ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'
+                }`}
               >
+                <option value="" disabled>
+                  Select category...
+                </option>
                 {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
+                  <option key={cat.id} value={cat.id} className="text-slate-900 dark:text-white">
                     {cat.name}
                   </option>
                 ))}
@@ -169,7 +178,7 @@ export function ExpenseModal({
 
             <div className="space-y-1.5">
               <label htmlFor="exp-date" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Date
+                Date <span className="text-red-500">*</span>
               </label>
               <input
                 id="exp-date"

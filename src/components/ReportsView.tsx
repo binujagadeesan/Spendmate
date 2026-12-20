@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
-import { apiRequest, downloadCsvReport } from '../api/client.ts';
+import { apiRequest, downloadReportFile } from '../api/client.ts';
 import { formatInr, formatMonthShort, formatShortDate, getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
 
 type ReportType = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'category' | 'group' | 'outstanding';
@@ -81,17 +81,17 @@ export function ReportsView() {
     setEndDate(range.end);
   }
 
-  async function handleExportCsv() {
+  async function handleExportExcel() {
     setExporting(true);
     setError(null);
     try {
       const today = getLocalTodayStr();
-      await downloadCsvReport(
-        `/reports?type=${type}&startDate=${startDate}&endDate=${endDate}&today=${today}&format=csv`,
-        `spendmate-${type}-report-${startDate}-to-${endDate}.csv`
+      await downloadReportFile(
+        `/reports?type=${type}&startDate=${startDate}&endDate=${endDate}&today=${today}&format=xlsx`,
+        `spendmate-${type}-report-${startDate}-to-${endDate}.xlsx`
       );
     } catch (err) {
-      setError((err as Error).message || 'Could not export CSV.');
+      setError((err as Error).message || 'Could not export Excel report.');
     } finally {
       setExporting(false);
     }
@@ -105,18 +105,18 @@ export function ReportsView() {
             Reports
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-            Filter expense and settlement reports by date range and export to CSV.
+            Filter expense and settlement reports by date range and export to Excel.
           </p>
         </div>
 
         <button
           type="button"
           disabled={exporting}
-          onClick={handleExportCsv}
+          onClick={handleExportExcel}
           className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
         >
           <Download className="h-4 w-4" />
-          <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+          <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
         </button>
       </div>
 

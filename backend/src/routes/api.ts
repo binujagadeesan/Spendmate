@@ -12,6 +12,7 @@ import {
   computeGroupSummary,
 } from '../utils/calculations.ts';
 import { buildCsv } from '../utils/csv.ts';
+import { buildExcelBuffer } from '../utils/excel.ts';
 import {
   addDaysStr,
   isFutureDate,
@@ -915,6 +916,141 @@ apiRouter.post('/groups/:groupId/expenses', async (req: AuthRequest, res: Respon
   res.status(201).json(result);
 });
 
+apiRouter.put('/groups/:groupId/expenses/:expenseId', async (req: AuthRequest, res: Response) => {
+  try {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
+
+    const expenseId = String(req.params.expenseId);
+    const existing = await store.findGroupExpenseById(ctx.group.id, expenseId);
+    if (!existing) {
+      res.status(404).json({ error: 'Shared bill not found.' });
+      return;
+    }
+
+    const canEdit =
+      ctx.member.role === 'admin' ||
+      existing.createdByUserId === ctx.user.id ||
+      existing.paidByMemberId === ctx.member.id;
+    if (!canEdit) {
+      res.status(403).json({ error: 'Only the bill payer, creator, or a group admin can edit this bill.' });
+      return;
+    }
+
+    const parsed = createGroupExpenseSchema.safeParse({
+      ...req.body,
+      amountRupees: Number(req.body?.amountRupees),
+      customShares: Array.isArray(req.body?.customShares)
+        ? req.body.customShares.map((s: any) => ({
+            memberId: s?.memberId,
+            amountRupees: Number(s?.amountRupees),
+          }))
+        : undefined,
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group expense.' });
+      return;
+    }
+
+    const data = await store.listGroupData(ctx.group.id);
+    const validMemberIds = new Set(data.members.map((m) => m.id));
+    if (!validMemberIds.has(parsed.data.paidByMemberId)) {
+      res.status(400).json({ error: 'Selected payer is not a member of this group.' });
+      return;
+    }
+
+    const uniqueParticipants = Array.from(new Set(parsed.data.participantMemberIds));
+    for (const id of uniqueParticipants) {
+      if (!validMemberIds.has(id)) {
+        res.status(400).json({ error: 'Every split participant must belong to this group.' });
+        return;
+      }
+    }
+
+    const totalPaise = rupeesToPaise(parsed.data.amountRupees);
+    let splitsInput: Array<{ memberId: string; sharePaise: number }>;
+
+    if (parsed.data.splitType === 'equal') {
+      const shares = splitEqualPaise(totalPaise, uniqueParticipants.length);
+      splitsInput = uniqueParticipants.map((memberId, idx) => ({
+        memberId,
+        sharePaise: shares[idx],
+      }));
+    } else {
+      if (!parsed.data.customShares || parsed.data.customShares.length === 0) {
+        res.status(400).json({ error: 'Enter custom share amounts for each participant.' });
+        return;
+      }
+      splitsInput = parsed.data.customShares
+        .filter((s) => validMemberIds.has(s.memberId))
+        .map((s) => ({
+          memberId: s.memberId,
+          sharePaise: rupeesToPaise(s.amountRupees),
+        }));
+      const sum = splitsInput.reduce((acc, s) => acc + s.sharePaise, 0);
+      if (sum !== totalPaise) {
+        res.status(400).json({
+          error: `Custom shares (₹${paiseToRupees(sum).toFixed(2)}) must equal the total bill (₹${paiseToRupees(totalPaise).toFixed(2)}).`,
+        });
+        return;
+      }
+    }
+
+    const existingSplits = data.splits.filter((s) => s.groupExpenseId === existing.id);
+    const hasActivePayments = data.payments.some(
+      (p) =>
+        p.groupExpenseId === existing.id &&
+        (p.status === 'verified' || p.status === 'pending_verification')
+    );
+
+    const existingSignature = existingSplits
+      .map((s) => `${s.memberId}:${s.sharePaise}`)
+      .sort()
+      .join('|');
+    const nextSignature = splitsInput
+      .map((s) => `${s.memberId}:${s.sharePaise}`)
+      .sort()
+      .join('|');
+
+    const splitsOrPayerChanged =
+      existing.paidByMemberId !== parsed.data.paidByMemberId ||
+      existing.amountPaise !== totalPaise ||
+      existing.splitType !== parsed.data.splitType ||
+      existingSignature !== nextSignature;
+
+    if (hasActivePayments && splitsOrPayerChanged) {
+      res.status(409).json({
+        error: 'Cannot change payer, amount, or split shares after payments have been recorded on this bill.',
+      });
+      return;
+    }
+
+    const result = await store.updateGroupExpenseWithSplits(
+      ctx.group.id,
+      existing.id,
+      {
+        paidByMemberId: parsed.data.paidByMemberId,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        amountPaise: totalPaise,
+        date: parsed.data.date,
+        splitType: parsed.data.splitType,
+      },
+      splitsOrPayerChanged ? splitsInput : null
+    );
+
+    if (!result) {
+      res.status(404).json({ error: 'Shared bill not found.' });
+      return;
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error('[SpendMate] PUT /groups/:groupId/expenses/:expenseId failed:', (err as Error).message);
+    res.status(500).json({ error: 'Could not update shared bill.' });
+  }
+});
+
 const recordPaymentSchema = z.object({
   splitId: z.string().trim().min(1),
   amountRupees: z.number().finite().positive('Payment amount must be greater than zero.'),
@@ -1101,7 +1237,12 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
   const endParam = typeof req.query.endDate === 'string' && isValidDateStr(req.query.endDate)
     ? req.query.endDate
     : todayStr;
-  const format = req.query.format === 'csv' ? 'csv' : 'json';
+  const format =
+    req.query.format === 'xlsx'
+      ? 'xlsx'
+      : req.query.format === 'csv'
+      ? 'csv'
+      : 'json';
 
   const [categories, expenses, groups] = await Promise.all([
     store.listCategories(req.userId!),
@@ -1207,6 +1348,26 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
       transactionCount: totalTransactions,
     };
 
+    if (format === 'xlsx') {
+      const buffer = await buildExcelBuffer(
+        'Yearly Revenue',
+        ['Month', 'Transactions', 'Expenses (INR)', 'Group Recovered (INR)', 'Net Outflow (INR)', 'Cumulative Expenses (INR)'],
+        rows.map((r) => [
+          r.month,
+          r.transactionCount,
+          paiseToRupees(r.expensePaise),
+          paiseToRupees(r.recoveredPaise),
+          paiseToRupees(r.netOutflowPaise),
+          paiseToRupees(r.cumulativeExpensePaise),
+        ]),
+        [2, 3, 4, 5]
+      );
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="spendmate-yearly-report-${startParam}-to-${endParam}.xlsx"`);
+      res.send(buffer);
+      return;
+    }
+
     if (format === 'csv') {
       const csv = buildCsv(
         ['Month', 'Transactions', 'Expenses (INR)', 'Group Recovered (INR)', 'Net Outflow (INR)', 'Cumulative Expenses (INR)'],
@@ -1252,6 +1413,24 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
     }
     const rows = Array.from(sums.values()).sort((a, b) => b.totalPaise - a.totalPaise);
     const totalPaise = rows.reduce((s, r) => s + r.totalPaise, 0);
+
+    if (format === 'xlsx') {
+      const buffer = await buildExcelBuffer(
+        'Category Report',
+        ['Category', 'Transactions', 'Total (INR)', 'Share (%)'],
+        rows.map((r) => [
+          r.name,
+          r.count,
+          paiseToRupees(r.totalPaise),
+          totalPaise > 0 ? Number(((r.totalPaise / totalPaise) * 100).toFixed(1)) : 0,
+        ]),
+        [2]
+      );
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="spendmate-category-report-${startParam}-to-${endParam}.xlsx"`);
+      res.send(buffer);
+      return;
+    }
 
     if (format === 'csv') {
       const csv = buildCsv(
@@ -1316,6 +1495,29 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
       0
     );
 
+    if (format === 'xlsx') {
+      const buffer = await buildExcelBuffer(
+        reportType === 'outstanding' ? 'Outstanding Report' : 'Group Report',
+        ['Date', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
+        groupRows.map((r) => [
+          r.date,
+          r.groupName,
+          r.expenseTitle,
+          r.memberName,
+          r.paidByName,
+          paiseToRupees(r.sharePaise),
+          paiseToRupees(r.verifiedPaidPaise),
+          paiseToRupees(r.remainingPaise),
+          r.status.replace(/_/g, ' '),
+        ]),
+        [5, 6, 7]
+      );
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="spendmate-${reportType}-report-${startParam}-to-${endParam}.xlsx"`);
+      res.send(buffer);
+      return;
+    }
+
     if (format === 'csv') {
       const csv = buildCsv(
         ['Date', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
@@ -1358,6 +1560,26 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
       cumulativePaise: cumulative,
     };
   });
+
+  if (format === 'xlsx') {
+    const buffer = await buildExcelBuffer(
+      `${reportType.charAt(0).toUpperCase()}${reportType.slice(1)} Report`,
+      ['Date', 'Category', 'Description', 'Payment Method', 'Amount (INR)', 'Cumulative (INR)'],
+      rows.map((r) => [
+        r.date,
+        r.categoryName,
+        r.description,
+        r.paymentMethod,
+        paiseToRupees(r.amountPaise),
+        paiseToRupees(r.cumulativePaise),
+      ]),
+      [4, 5]
+    );
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="spendmate-${reportType}-report-${startParam}-to-${endParam}.xlsx"`);
+    res.send(buffer);
+    return;
+  }
 
   if (format === 'csv') {
     const csv = buildCsv(

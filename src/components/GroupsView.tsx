@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Pencil,
   Plus,
   ShieldCheck,
   UserPlus,
@@ -54,10 +55,11 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   const [memberEmail, setMemberEmail] = useState('');
 
   const [showAddExpense, setShowAddExpense] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<GroupExpenseView | null>(null);
   const [expTitle, setExpTitle] = useState('');
   const [expDesc, setExpDesc] = useState('');
   const [expAmount, setExpAmount] = useState('');
-  const [expDate, setExpDate] = useState(getLocalTodayStr());
+  const [expDate, setExpDate] = useState('');
   const [expPaidBy, setExpPaidBy] = useState('');
   const [expSplitType, setExpSplitType] = useState<'equal' | 'custom'>('equal');
   const [expParticipants, setExpParticipants] = useState<string[]>([]);
@@ -185,16 +187,38 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   function openAddExpense() {
     if (!detail) return;
     setError(null);
+    setEditingExpense(null);
     setExpTitle('');
     setExpDesc('');
     setExpAmount('');
-    setExpDate(getLocalTodayStr());
+    setExpDate('');
     setExpPaidBy(detail.currentMember.id);
     setExpSplitType('equal');
     const allIds = detail.members.map((m) => m.id);
     setExpParticipants(allIds);
     const initialShares: Record<string, string> = {};
     for (const id of allIds) initialShares[id] = '';
+    setCustomShares(initialShares);
+    setShowAddExpense(true);
+  }
+
+  function openEditExpense(exp: GroupExpenseView) {
+    if (!detail) return;
+    setError(null);
+    setEditingExpense(exp);
+    setExpTitle(exp.title);
+    setExpDesc(exp.description || '');
+    setExpAmount(paiseToRupeesInput(exp.amountPaise));
+    setExpDate(exp.date);
+    setExpPaidBy(exp.paidByMemberId);
+    setExpSplitType(exp.splitType);
+    const participantIds = exp.splits.map((s) => s.memberId);
+    setExpParticipants(participantIds);
+    const initialShares: Record<string, string> = {};
+    for (const m of detail.members) {
+      const existingSplit = exp.splits.find((s) => s.memberId === m.id);
+      initialShares[m.id] = existingSplit ? paiseToRupeesInput(existingSplit.sharePaise) : '';
+    }
     setCustomShares(initialShares);
     setShowAddExpense(true);
   }
@@ -218,29 +242,46 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
       setError('Select at least one participant.');
       return;
     }
+    if (!expDate) {
+      setError('Select a date.');
+      return;
+    }
     setSubmitting(true);
     try {
-      await apiRequest(`/groups/${detail.group.id}/expenses`, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: expTitle.trim(),
-          description: expDesc.trim(),
-          amountRupees: amountNum,
-          date: expDate,
-          paidByMemberId: expPaidBy,
-          splitType: expSplitType,
-          participantMemberIds: expParticipants,
-          customShares:
-            expSplitType === 'custom'
-              ? expParticipants.map((id) => ({
-                  memberId: id,
-                  amountRupees: Number(customShares[id] || 0),
-                }))
-              : undefined,
-        }),
-      });
+      const payload = {
+        title: expTitle.trim(),
+        description: expDesc.trim(),
+        amountRupees: amountNum,
+        date: expDate,
+        paidByMemberId: expPaidBy,
+        splitType: expSplitType,
+        participantMemberIds: expParticipants,
+        customShares:
+          expSplitType === 'custom'
+            ? expParticipants.map((id) => ({
+                memberId: id,
+                amountRupees: Number(customShares[id] || 0),
+              }))
+            : undefined,
+      };
+      if (editingExpense) {
+        await apiRequest(`/groups/${detail.group.id}/expenses/${editingExpense.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiRequest(`/groups/${detail.group.id}/expenses`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
       setShowAddExpense(false);
-      setNotice('Group expense added and split calculated.');
+      setEditingExpense(null);
+      setNotice(
+        editingExpense
+          ? 'Shared bill updated and splits recalculated.'
+          : 'Group expense added and split calculated.'
+      );
       await loadGroupDetail(detail.group.id);
       await loadGroups();
       onGlobalRefresh();
@@ -820,9 +861,20 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                         Paid by {exp.paidByName} · {formatShortDate(exp.date)} · {exp.splitType === 'equal' ? 'Equal split' : 'Custom split'}
                       </p>
                     </div>
-                    <span className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
-                      {formatInr(exp.amountPaise)}
-                    </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
+                        {formatInr(exp.amountPaise)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openEditExpense(exp)}
+                        aria-label={`Edit ${exp.title}`}
+                        className="h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -982,12 +1034,26 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
           <form onSubmit={handleCreateGroupExpense} className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                Add shared bill
+                {editingExpense ? 'Edit shared bill' : 'Add shared bill'}
               </h2>
-              <button type="button" onClick={() => setShowAddExpense(false)} aria-label="Close" className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddExpense(false);
+                  setEditingExpense(null);
+                }}
+                aria-label="Close"
+                className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-sm text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5 sm:col-span-2">
@@ -1017,7 +1083,9 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Date</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Date <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="date"
                   required
@@ -1109,11 +1177,18 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
             </div>
 
             <div className="flex gap-3 pt-2">
-              <button type="button" onClick={() => setShowAddExpense(false)} className="flex-1 h-11 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddExpense(false);
+                  setEditingExpense(null);
+                }}
+                className="flex-1 h-11 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+              >
                 Cancel
               </button>
               <button type="submit" disabled={submitting} className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
-                {submitting ? 'Saving...' : 'Save bill'}
+                {submitting ? 'Saving...' : editingExpense ? 'Save changes' : 'Save bill'}
               </button>
             </div>
           </form>
@@ -1132,6 +1207,12 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 text-sm text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
 
             <p className="text-xs text-slate-600 dark:text-slate-400">
               {payingContext.split.memberName} → {payingContext.expense.paidByName} for <strong>{payingContext.expense.title}</strong>. Remaining balance:{' '}

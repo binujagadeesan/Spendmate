@@ -64,6 +64,33 @@ export function ExpensesView({
     });
   }, [expenses, categoryFilter, methodFilter, search]);
 
+  const hasActiveFilter =
+    categoryFilter !== 'all' || methodFilter !== 'all' || search.trim().length > 0;
+
+  const selectedCategoryName = useMemo(
+    () => categories.find((c) => c.id === categoryFilter)?.name || null,
+    [categories, categoryFilter]
+  );
+
+  const filteredCurrentExpenses = useMemo(
+    () => filteredExpenses.filter((e) => e.date <= today),
+    [filteredExpenses, today]
+  );
+
+  const filteredTotalPaise = useMemo(
+    () => filteredCurrentExpenses.reduce((sum, e) => sum + e.amountPaise, 0),
+    [filteredCurrentExpenses]
+  );
+
+  const filterLabel =
+    selectedCategoryName && methodFilter !== 'all'
+      ? `${selectedCategoryName} (${methodFilter})`
+      : selectedCategoryName
+      ? selectedCategoryName
+      : methodFilter !== 'all'
+      ? methodFilter
+      : 'Filtered';
+
   const cumulativeRows = useMemo(
     () => dailySeries.filter((row) => !row.isFuture && row.dailyTotalPaise > 0),
     [dailySeries]
@@ -91,10 +118,28 @@ export function ExpensesView({
             Expenses
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-            {formatMonthLabel(selectedMonth)} · Total{' '}
-            <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
-              {formatInr(monthlyTotalPaise)}
-            </span>
+            {formatMonthLabel(selectedMonth)} ·{' '}
+            {hasActiveFilter ? (
+              <>
+                <span>{filterLabel} total </span>
+                <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                  {formatInr(filteredTotalPaise)}
+                </span>
+                <span className="text-slate-500 dark:text-slate-500">
+                  {' '}
+                  ({filteredCurrentExpenses.length}{' '}
+                  {filteredCurrentExpenses.length === 1 ? 'item' : 'items'} · of{' '}
+                  <span className="font-mono tabular-nums">{formatInr(monthlyTotalPaise)}</span>)
+                </span>
+              </>
+            ) : (
+              <>
+                Total{' '}
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
+                  {formatInr(monthlyTotalPaise)}
+                </span>
+              </>
+            )}
           </p>
         </div>
 
