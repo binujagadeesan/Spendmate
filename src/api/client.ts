@@ -59,6 +59,7 @@ export async function apiRequest<T>(
     try {
       response = await fetch(`${API_BASE}${path}`, {
         ...options,
+        credentials: 'same-origin',
         headers,
       });
 
@@ -109,7 +110,10 @@ export async function downloadReportFile(path: string, filename: string): Promis
   if (memoryToken) {
     headers.Authorization = `Bearer ${memoryToken}`;
   }
-  const response = await fetch(`${API_BASE}${path}`, { headers });
+  const response = await fetch(`${API_BASE}${path}`, {
+    credentials: 'same-origin',
+    headers,
+  });
   if (!response.ok) {
     let msg = 'Could not export Excel report.';
     try {

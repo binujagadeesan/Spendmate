@@ -6,6 +6,7 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   theme: 'light' | 'dark';
+  restoring: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -18,6 +19,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
@@ -28,6 +30,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       root.classList.remove('dark');
     }
   }, [theme]);
+
+  // Restore session from HttpOnly cookie on page refresh.
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ user: User }>('/auth/me')
+      .then((data) => {
+        if (!active || !data?.user) return;
+        setUser(data.user);
+        if (data.user.theme === 'dark' || data.user.theme === 'light') {
+          setTheme(data.user.theme);
+        }
+      })
+      .catch(() => {
+        // No active session cookie — show sign-in screen.
+      })
+      .finally(() => {
+        if (active) setRestoring(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const applySession = useCallback((nextToken: string, nextUser: User) => {
     setAuthToken(nextToken);
@@ -88,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      if (token) {
+      if (user) {
         apiRequest('/auth/me', {
           method: 'PATCH',
           body: JSON.stringify({ theme: next }),
@@ -96,11 +120,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
-  }, [token]);
+  }, [user]);
 
   return (
     <AuthContext.Provider
-      value={{ user, token, theme, login, register, logout, toggleTheme, updateProfile }}
+      value={{ user, token, theme, restoring, login, register, logout, toggleTheme, updateProfile }}
     >
       {children}
     </AuthContext.Provider>

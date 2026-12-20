@@ -27,6 +27,21 @@ import { getCurrentMonthStr, getLocalTodayStr } from './utils/format.ts';
 
 type Tab = 'dashboard' | 'expenses' | 'budgets' | 'groups' | 'reports' | 'settings';
 
+const VALID_TABS: Tab[] = ['dashboard', 'expenses', 'budgets', 'groups', 'reports', 'settings'];
+const ACTIVE_TAB_KEY = 'spendmate_active_tab';
+
+function readInitialTab(): Tab {
+  try {
+    const saved = sessionStorage.getItem(ACTIVE_TAB_KEY);
+    if (saved && VALID_TABS.includes(saved as Tab)) {
+      return saved as Tab;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'dashboard';
+}
+
 class ViewErrorBoundary extends Component<
   { viewName: string; onBack: () => void; children: ReactNode },
   { error: Error | null }
@@ -86,8 +101,8 @@ const NAV_ITEMS: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard }>
 ];
 
 function SpendMateShell() {
-  const { user, theme, toggleTheme, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<Tab>('dashboard');
+  const { user, restoring, theme, toggleTheme, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<Tab>(readInitialTab);
   const [selectedDate, setSelectedDate] = useState(getLocalTodayStr());
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthStr());
 
@@ -131,8 +146,18 @@ function SpendMateShell() {
 
   useEffect(() => {
     if (user) {
+      try {
+        sessionStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [user, activeTab]);
+
+  useEffect(() => {
+    if (user) {
       refreshAll();
-    } else {
+    } else if (!restoring) {
       setDashboard(null);
       setCategories([]);
       setExpenses([]);
@@ -141,8 +166,13 @@ function SpendMateShell() {
       setExpenseModalOpen(false);
       setEditingExpense(null);
       setActiveTab('dashboard');
+      try {
+        sessionStorage.removeItem(ACTIVE_TAB_KEY);
+      } catch {
+        // ignore storage errors
+      }
     }
-  }, [user, refreshAll]);
+  }, [user, restoring, refreshAll]);
 
   function handleDateChange(nextDate: string) {
     setSelectedDate(nextDate);
@@ -167,6 +197,19 @@ function SpendMateShell() {
   function openEditExpense(exp: Expense) {
     setEditingExpense(exp);
     setExpenseModalOpen(true);
+  }
+
+  if (restoring) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+          <div className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center animate-pulse">
+            <Wallet className="h-4 w-4" />
+          </div>
+          <span>Restoring your session...</span>
+        </div>
+      </div>
+    );
   }
 
   if (!user) {

@@ -4,7 +4,13 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { isMongoConnected } from '../config/db.ts';
 import { store } from '../data/store.ts';
-import { AuthRequest, requireAuth, signToken } from '../middleware/auth.ts';
+import {
+  AuthRequest,
+  clearSessionCookie,
+  requireAuth,
+  setSessionCookie,
+  signToken,
+} from '../middleware/auth.ts';
 import {
   computeCategoryBudgetSummaries,
   computeDailyCumulativeSeries,
@@ -70,6 +76,7 @@ apiRouter.post('/auth/register', async (req, res) => {
       passwordHash,
     });
     const token = signToken(user.id);
+    setSessionCookie(req, res, token);
     res.status(201).json({ token, user: safeUser(user) });
   } catch (err) {
     console.error('[auth/register]', err);
@@ -100,6 +107,7 @@ apiRouter.post('/auth/login', async (req, res) => {
       return;
     }
     const token = signToken(user.id);
+    setSessionCookie(req, res, token);
     res.json({ token, user: safeUser(user) });
   } catch (err) {
     console.error('[auth/login]', err);
@@ -170,7 +178,8 @@ apiRouter.post('/auth/reset-password', async (req, res) => {
   }
 });
 
-apiRouter.post('/auth/logout', (_req, res) => {
+apiRouter.post('/auth/logout', (req, res) => {
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 
