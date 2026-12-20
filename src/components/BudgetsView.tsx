@@ -152,6 +152,58 @@ export function BudgetsView({ budgetData, categories, onChanged }: BudgetsViewPr
         </div>
       )}
 
+      {/* Add Custom Category */}
+      <form
+        onSubmit={handleCreateCategory}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+      >
+        <div>
+          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+            Add custom category
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Default categories are included automatically; add custom ones for specific habits.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={60}
+            value={newCatName}
+            onChange={(e) => setNewCatName(e.target.value)}
+            placeholder="e.g. Gym & Fitness"
+            className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+          />
+
+          <div className="flex items-center gap-1.5">
+            {COLOR_OPTIONS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={`Color ${color}`}
+                onClick={() => setNewCatColor(color)}
+                className={`h-7 w-7 rounded-lg transition-transform ${
+                  newCatColor === color ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-105' : ''
+                }`}
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={creatingCat}
+            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{creatingCat ? 'Adding...' : 'Add category'}</span>
+          </button>
+        </div>
+      </form>
+
       {/* Category Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {summaries.map((item) => {
@@ -273,58 +325,6 @@ export function BudgetsView({ budgetData, categories, onChanged }: BudgetsViewPr
           );
         })}
       </div>
-
-      {/* Add Custom Category */}
-      <form
-        onSubmit={handleCreateCategory}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
-      >
-        <div>
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            Add custom category
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Default categories are included automatically; add custom ones for specific habits.
-          </p>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={60}
-            value={newCatName}
-            onChange={(e) => setNewCatName(e.target.value)}
-            placeholder="e.g. Gym & Fitness"
-            className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
-          />
-
-          <div className="flex items-center gap-1.5">
-            {COLOR_OPTIONS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={`Color ${color}`}
-                onClick={() => setNewCatColor(color)}
-                className={`h-7 w-7 rounded-lg transition-transform ${
-                  newCatColor === color ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-105' : ''
-                }`}
-                style={{ backgroundColor: color }}
-              />
-            ))}
-          </div>
-
-          <button
-            type="submit"
-            disabled={creatingCat}
-            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{creatingCat ? 'Adding...' : 'Add category'}</span>
-          </button>
-        </div>
-      </form>
 
       {/* Edit Budget Modal */}
       {editingCat && (
