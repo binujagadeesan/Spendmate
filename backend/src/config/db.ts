@@ -12,6 +12,11 @@ export async function connectDatabase(): Promise<boolean> {
     return false;
   }
 
+  if (mongoose.connection.readyState === 1) {
+    mongoConnected = true;
+    return true;
+  }
+
   try {
     await mongoose.connect(env.mongoUri, {
       serverSelectionTimeoutMS: 5000,

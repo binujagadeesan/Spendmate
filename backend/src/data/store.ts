@@ -44,7 +44,9 @@ interface LocalDatabase {
   payments: PaymentRecord[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'spendmate-data')
+  : path.resolve(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'spendmate.json');
 
 const EMPTY_DB: LocalDatabase = {
