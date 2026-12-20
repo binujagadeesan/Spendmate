@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Moon, Sun, Wallet } from 'lucide-react';
-import { apiRequest } from '../api/client.ts';
+import { apiRequest, warmupApi } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 
 type Mode = 'login' | 'register' | 'forgot';
@@ -15,6 +15,11 @@ export function AuthScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Wake up the serverless API & MongoDB connection while the user types credentials.
+  useEffect(() => {
+    warmupApi();
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

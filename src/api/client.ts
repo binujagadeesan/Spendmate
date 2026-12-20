@@ -2,6 +2,25 @@ const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 // Keep auth token exclusively in JS memory (never localStorage/sessionStorage).
 let memoryToken: string | null = null;
+let warmupSent = false;
+
+export function warmupApi(): void {
+  if (warmupSent) return;
+  warmupSent = true;
+  fetch(`${API_BASE}/health`, { method: 'GET' }).catch(() => {
+    warmupSent = false;
+  });
+}
+
+function isRetryableRequest(path: string, method: string): boolean {
+  const upper = method.toUpperCase();
+  if (upper === 'GET' || upper === 'HEAD') return true;
+  return path.startsWith('/auth/login') || path.startsWith('/auth/register') || path.startsWith('/auth/forgot-password');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export function setAuthToken(token: string | null): void {
   memoryToken = token;
@@ -23,6 +42,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options.headers as Record<string, string>) || {}),
@@ -32,13 +52,42 @@ export async function apiRequest<T>(
     headers.Authorization = `Bearer ${memoryToken}`;
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      headers,
-    });
-  } catch {
+  const maxRetries = 2;
+  let response: Response | null = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers,
+      });
+
+      // 503 is returned before hitting the DB handler on cold start, so retrying is safe.
+      if (response.status === 503 && attempt < maxRetries) {
+        await sleep(600 * (attempt + 1));
+        continue;
+      }
+
+      if (
+        (response.status === 502 || response.status === 504) &&
+        isRetryableRequest(path, method) &&
+        attempt < maxRetries
+      ) {
+        await sleep(600 * (attempt + 1));
+        continue;
+      }
+
+      break;
+    } catch {
+      if (isRetryableRequest(path, method) && attempt < maxRetries) {
+        await sleep(600 * (attempt + 1));
+        continue;
+      }
+      throw new ApiError('Network error. Please check your connection and try again.', 0);
+    }
+  }
+
+  if (!response) {
     throw new ApiError('Network error. Please check your connection and try again.', 0);
   }
 

@@ -26,7 +26,10 @@ export async function connectDatabase(): Promise<boolean> {
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       await mongoose.connect(env.mongoUri, {
-        serverSelectionTimeoutMS: 10000,
+        serverSelectionTimeoutMS: 8000,
+        connectTimeoutMS: 8000,
+        socketTimeoutMS: 20000,
+        maxPoolSize: 5,
         bufferCommands: false,
       });
       mongoConnected = true;
