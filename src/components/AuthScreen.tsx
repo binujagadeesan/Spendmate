@@ -269,24 +269,9 @@ export function AuthScreen() {
 
                 {mode !== 'forgot' && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label htmlFor="auth-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                        Password
-                      </label>
-                      {mode === 'login' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMode('forgot');
-                            setError(null);
-                            setNotice(null);
-                          }}
-                          className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
-                        >
-                          Forgot password?
-                        </button>
-                      )}
-                    </div>
+                    <label htmlFor="auth-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Password
+                    </label>
                     <div className="relative">
                       <input
                         id="auth-password"
@@ -308,6 +293,21 @@ export function AuthScreen() {
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
+                    {mode === 'login' && (
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMode('forgot');
+                            setError(null);
+                            setNotice(null);
+                          }}
+                          className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
