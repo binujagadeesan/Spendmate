@@ -2,9 +2,10 @@ import { FormEvent, useState } from 'react';
 import { Check, LogOut, Moon, Sun } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import { BACKGROUND_THEMES } from '../utils/backgroundThemes.ts';
 
 export function SettingsView() {
-  const { user, theme, toggleTheme, updateProfile, logout } = useAuth();
+  const { user, theme, bgTheme, setBgTheme, toggleTheme, updateProfile, logout } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -106,23 +107,76 @@ export function SettingsView() {
       </form>
 
       {/* Appearance */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-            Appearance
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Currently using {theme === 'dark' ? 'Dark' : 'Light'} mode.
-          </p>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-5">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              Appearance
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Currently using {theme === 'dark' ? 'Dark' : 'Light'} mode.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <span>Switch to {theme === 'dark' ? 'light' : 'dark'}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap"
-        >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          <span>Switch to {theme === 'dark' ? 'light' : 'dark'}</span>
-        </button>
+
+        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Background theme
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Pick a background style — adapts automatically to light and dark mode.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {BACKGROUND_THEMES.map((opt) => {
+              const active = bgTheme === opt.id;
+              const previewBg = theme === 'dark' ? opt.darkPreview : opt.lightPreview;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBgTheme(opt.id)}
+                  className={`text-left rounded-xl border p-2.5 transition-colors space-y-2 ${
+                    active
+                      ? 'border-emerald-600 ring-2 ring-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/25'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
+                  }`}
+                >
+                  <div
+                    className="h-12 w-full rounded-lg border border-slate-200/80 dark:border-slate-700/80 flex items-end justify-end p-1.5"
+                    style={{
+                      background: previewBg,
+                      backgroundSize: opt.id === 'dots' ? '10px 10px' : undefined,
+                    }}
+                  >
+                    {active && (
+                      <span className="h-5 w-5 rounded-full bg-emerald-600 text-white flex items-center justify-center">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-0.5">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">
+                      {opt.label}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                      {opt.description}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Password */}

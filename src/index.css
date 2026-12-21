@@ -62,3 +62,51 @@
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* App background themes (light & dark compatible, zero image requests) */
+.app-canvas {
+  background-color: #f8fafc;
+}
+
+html.dark .app-canvas {
+  background-color: #020617;
+}
+
+html[data-bg-theme="emerald"] .app-canvas {
+  background-image: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 45%, #f8fafc 100%);
+}
+html.dark[data-bg-theme="emerald"] .app-canvas {
+  background-image: linear-gradient(135deg, #022c22 0%, #042f2e 45%, #020617 100%);
+}
+
+html[data-bg-theme="ocean"] .app-canvas {
+  background-image: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 50%, #eef2ff 100%);
+}
+html.dark[data-bg-theme="ocean"] .app-canvas {
+  background-image: linear-gradient(135deg, #0c1a33 0%, #082f49 50%, #020617 100%);
+}
+
+html[data-bg-theme="sunset"] .app-canvas {
+  background-image: linear-gradient(135deg, #fff7ed 0%, #fffbeb 48%, #fff1f2 100%);
+}
+html.dark[data-bg-theme="sunset"] .app-canvas {
+  background-image: linear-gradient(135deg, #27120a 0%, #1c1917 50%, #1f0a14 100%);
+}
+
+html[data-bg-theme="lavender"] .app-canvas {
+  background-image: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 50%, #faf5ff 100%);
+}
+html.dark[data-bg-theme="lavender"] .app-canvas {
+  background-image: linear-gradient(135deg, #1e1136 0%, #0f172a 55%, #1a0b2e 100%);
+}
+
+html[data-bg-theme="dots"] .app-canvas {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+html.dark[data-bg-theme="dots"] .app-canvas {
+  background-color: #020617;
+  background-image: radial-gradient(#1e293b 1px, transparent 1px);
+  background-size: 20px 20px;
+}

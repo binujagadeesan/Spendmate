@@ -351,7 +351,7 @@ function SpendMateShell() {
 
   if (restoring) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center">
+      <div className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex items-center justify-center">
         <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
           <div className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center animate-pulse">
             <Wallet className="h-4 w-4" />
@@ -367,7 +367,7 @@ function SpendMateShell() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-30">
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-200 dark:border-slate-800 shrink-0">

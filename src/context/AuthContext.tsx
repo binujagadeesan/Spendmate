@@ -1,12 +1,19 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client.ts';
 import { BootstrapResponse, User } from '../types.ts';
+import {
+  BackgroundThemeId,
+  readStoredBgTheme,
+  writeStoredBgTheme,
+} from '../utils/backgroundThemes.ts';
 import { getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
 
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   theme: 'light' | 'dark';
+  bgTheme: BackgroundThemeId;
+  setBgTheme: (id: BackgroundThemeId) => void;
   restoring: boolean;
   initialBootstrap: BootstrapResponse | null;
   clearInitialBootstrap: () => void;
@@ -25,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [restoring, setRestoring] = useState(true);
   const [initialBootstrap, setInitialBootstrap] = useState<BootstrapResponse | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [bgTheme, setBgThemeState] = useState<BackgroundThemeId>(readStoredBgTheme);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -34,6 +42,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       root.classList.remove('dark');
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-bg-theme', bgTheme);
+    writeStoredBgTheme(bgTheme);
+  }, [bgTheme]);
+
+  const setBgTheme = useCallback((id: BackgroundThemeId) => {
+    setBgThemeState(id);
+  }, []);
 
   // Restore session + initial dashboard/expenses/categories/budgets in ONE request on page refresh.
   useEffect(() => {
@@ -143,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         token,
         theme,
+        bgTheme,
+        setBgTheme,
         restoring,
         initialBootstrap,
         clearInitialBootstrap,
