@@ -43,6 +43,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
   );
   const [loadingList, setLoadingList] = useState(() => !Array.isArray(initialGroups));
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<'summary' | 'pending' | 'bills'>('summary');
   const [detail, setDetail] = useState<GroupDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const detailCacheRef = useRef<Map<string, GroupDetail>>(new Map());
@@ -1216,95 +1217,165 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
             </div>
           )}
 
-          {/* Summary Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div
-              className={`border rounded-2xl p-4 space-y-1 ${
-                detail.isSettled
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <p className="text-xs text-slate-500 dark:text-slate-400">Total group spend</p>
-              <p
-                className={`font-mono tabular-nums text-xl font-semibold ${
-                  detail.isSettled
-                    ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                {formatInr(detail.summary.totalExpensePaise)}
-              </p>
-              {detail.isSettled && (
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  All settled
-                </p>
-              )}
-            </div>
-            <div
-              className={`border rounded-2xl p-4 space-y-1 ${
-                detail.isSettled
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <p className="text-xs text-slate-500 dark:text-slate-400">Total outstanding</p>
-              <p className={`font-mono tabular-nums text-xl font-semibold ${detail.summary.totalOutstandingPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                {formatInr(detail.summary.totalOutstandingPaise)}
-              </p>
-              {detail.isSettled && (
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  All settled
-                </p>
-              )}
-            </div>
-            <div
-              className={`border rounded-2xl p-4 space-y-1 ${
-                detail.isSettled
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <p className="text-xs text-slate-500 dark:text-slate-400">Pending verification</p>
-              <p
-                className={`font-mono tabular-nums text-xl font-semibold ${
-                  detail.isSettled
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-700 dark:text-amber-400'
-                }`}
-              >
-                {formatInr(detail.summary.totalPendingVerificationPaise)}
-              </p>
-              {detail.isSettled && (
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  All settled
-                </p>
-              )}
-            </div>
-            <div
-              className={`border rounded-2xl p-4 space-y-1 ${
-                detail.isSettled
-                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              <p className="text-xs text-slate-500 dark:text-slate-400">Your net balance</p>
-              {(() => {
-                const me = detail.summary.members.find((m) => m.memberId === detail.currentMember.id);
-                const net = me?.netBalancePaise || 0;
-                return (
-                  <p className={`font-mono tabular-nums text-xl font-semibold ${detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : net < 0 ? 'text-red-600 dark:text-red-400' : net > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+          {/* Compact 5-Card Summary Strip */}
+          {(() => {
+            const pendingTransfers = Array.isArray(detail.summary.settlementTransfers)
+              ? detail.summary.settlementTransfers
+              : [];
+            const me = detail.summary.members.find((m) => m.memberId === detail.currentMember.id);
+            const net = me?.netBalancePaise || 0;
+            const settledCardClass =
+              'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800';
+            const normalCardClass =
+              'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800';
+            const cardBase = detail.isSettled ? settledCardClass : normalCardClass;
+
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className={`border rounded-xl px-3 py-2.5 ${cardBase}`}>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                    Total spend
+                  </p>
+                  <p
+                    className={`font-mono tabular-nums text-base sm:text-lg font-semibold mt-0.5 leading-snug ${
+                      detail.isSettled
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {formatInr(detail.summary.totalExpensePaise)}
+                  </p>
+                </div>
+
+                <div className={`border rounded-xl px-3 py-2.5 ${cardBase}`}>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                    Outstanding
+                  </p>
+                  <p
+                    className={`font-mono tabular-nums text-base sm:text-lg font-semibold mt-0.5 leading-snug ${
+                      detail.summary.totalOutstandingPaise > 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
+                    {formatInr(detail.summary.totalOutstandingPaise)}
+                  </p>
+                </div>
+
+                <div className={`border rounded-xl px-3 py-2.5 ${cardBase}`}>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                    Pending verify
+                  </p>
+                  <p
+                    className={`font-mono tabular-nums text-base sm:text-lg font-semibold mt-0.5 leading-snug ${
+                      detail.isSettled
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-amber-700 dark:text-amber-400'
+                    }`}
+                  >
+                    {formatInr(detail.summary.totalPendingVerificationPaise)}
+                  </p>
+                </div>
+
+                <div className={`border rounded-xl px-3 py-2.5 ${cardBase}`}>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+                    Your balance
+                  </p>
+                  <p
+                    className={`font-mono tabular-nums text-base sm:text-lg font-semibold mt-0.5 leading-snug ${
+                      detail.isSettled
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : net < 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : net > 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
                     {net > 0 ? `+${formatInr(net)}` : formatInr(net)}
                   </p>
-                );
-              })()}
-              {detail.isSettled && (
-                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  All settled
-                </p>
-              )}
-            </div>
-          </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('pending')}
+                  className={`col-span-2 sm:col-span-1 text-left border rounded-xl px-3 py-2.5 transition-colors ${
+                    pendingTransfers.length > 0
+                      ? 'bg-red-50/70 dark:bg-red-950/25 border-red-200 dark:border-red-900/60 hover:border-red-400'
+                      : 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 hover:border-emerald-500'
+                  }`}
+                >
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
+                    Who pays whom
+                  </p>
+                  <p
+                    className={`text-sm font-semibold mt-0.5 leading-snug truncate ${
+                      pendingTransfers.length > 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
+                    {pendingTransfers.length > 0
+                      ? `${pendingTransfers.length} pending · ${formatInr(detail.summary.totalOutstandingPaise)}`
+                      : 'All settled'}
+                  </p>
+                </button>
+              </div>
+            );
+          })()}
+
+          {/* Group Detail Tabs */}
+          {(() => {
+            const pendingCount = Array.isArray(detail.summary.settlementTransfers)
+              ? detail.summary.settlementTransfers.length
+              : 0;
+            return (
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl w-fit">
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('summary')}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    detailTab === 'summary'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Settlement summary
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('pending')}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    detailTab === 'pending'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <span>Who pays whom</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold font-mono ${
+                      pendingCount > 0
+                        ? 'bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300'
+                        : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {pendingCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('bills')}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    detailTab === 'bills'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Shared bills ({detail.expenses.length})
+                </button>
+              </div>
+            );
+          })()}
 
           {/* Pending Verification Queue */}
           {pendingPayments.length > 0 && (
@@ -1401,7 +1472,108 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
             </section>
           )}
 
+          {/* Who Pays Whom (Pending) Tab */}
+          {detailTab === 'pending' && (() => {
+            const transfers = Array.isArray(detail.summary.settlementTransfers)
+              ? detail.summary.settlementTransfers
+              : [];
+            if (transfers.length === 0) {
+              return (
+                <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/25 p-8 text-center space-y-2">
+                  <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                  <h2 className="font-display text-base font-semibold text-emerald-900 dark:text-emerald-200">
+                    All settled! No pending payments.
+                  </h2>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                    Nobody owes anyone in this group right now.
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {transfers.map((t) => {
+                  const unpaidItems = detail.expenses.flatMap((exp) =>
+                    exp.paidByMemberId !== t.toMemberId
+                      ? []
+                      : exp.splits
+                          .filter(
+                            (s) =>
+                              !s.isPayer &&
+                              s.memberId === t.fromMemberId &&
+                              s.remainingPaise > 0
+                          )
+                          .map((split) => ({ exp, split }))
+                  );
+                  return (
+                    <div
+                      key={`${t.fromMemberId}-${t.toMemberId}`}
+                      className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl overflow-hidden"
+                    >
+                      <div className="px-4 py-3 bg-red-50/60 dark:bg-red-950/25 border-b border-red-200/70 dark:border-red-900/50 flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {t.fromMemberName}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">pays</span>
+                          <span className="font-semibold text-slate-900 dark:text-white">
+                            {t.toMemberName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-[10px] font-semibold">
+                            Pending
+                          </span>
+                        </div>
+                        <span className="font-mono tabular-nums text-base font-bold text-red-600 dark:text-red-400 whitespace-nowrap">
+                          {formatInr(t.amountPaise)}
+                        </span>
+                      </div>
+
+                      {unpaidItems.length > 0 && (
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {unpaidItems.map(({ exp, split }) => (
+                            <div
+                              key={split.id}
+                              className="px-4 py-2.5 flex items-center justify-between gap-3 text-sm"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                                  {exp.title}
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {formatShortDate(exp.date)}
+                                  {split.status === 'pending_verification'
+                                    ? ` · Claim pending (${formatInr(split.pendingClaimPaise)})`
+                                    : split.status === 'partial'
+                                    ? ` · Paid ${formatInr(split.verifiedPaidPaise)} of ${formatInr(split.sharePaise)}`
+                                    : ` · Share ${formatInr(split.sharePaise)}`}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className="font-mono tabular-nums font-semibold text-red-600 dark:text-red-400">
+                                  {formatInr(split.remainingPaise)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => openPaymentModal(exp, split)}
+                                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap"
+                                >
+                                  Update payment
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
           {/* Settlement Summary Table */}
+          {detailTab === 'summary' && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
@@ -1528,8 +1700,10 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               </table>
             </div>
           </div>
+          )}
 
           {/* Group Expenses & Split Status */}
+          {detailTab === 'bills' && (
           <div className="space-y-4">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               Shared bills ({detail.expenses.length})
@@ -1656,9 +1830,10 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               })
             )}
           </div>
+          )}
 
           {/* Payment History */}
-          {detail.payments.length > 0 && (
+          {detailTab === 'summary' && detail.payments.length > 0 && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
                 <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
