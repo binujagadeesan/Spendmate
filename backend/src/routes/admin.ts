@@ -132,7 +132,7 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
     return;
   }
   try {
-    const [users, expenseCount, groupCount, expAgg, userExpCounts] = await Promise.all([
+    const [users, expenseCount, groupCount, expAgg, userExpCounts, categoryAgg] = await Promise.all([
       UserModel.find({}, { name: 1, email: 1, mobile: 1, createdAt: 1, theme: 1 })
         .sort({ createdAt: -1 })
         .lean(),
@@ -140,6 +140,18 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
       GroupModel.countDocuments({}),
       ExpenseModel.aggregate([{ $group: { _id: null, totalPaise: { $sum: '$amountPaise' } } }]),
       ExpenseModel.aggregate([{ $group: { _id: '$userId', count: { $sum: 1 }, totalPaise: { $sum: '$amountPaise' } } }]),
+      CategoryModel.aggregate([
+        {
+          $group: {
+            _id: { $toLower: '$name' },
+            name: { $first: '$name' },
+            color: { $first: '$color' },
+            icon: { $first: '$icon' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { name: 1 } },
+      ]),
     ]);
 
     const expByUser = new Map<string, { count: number; totalPaise: number }>();
@@ -170,10 +182,40 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
           totalSpendPaise: info.totalPaise,
         };
       }),
+      categories: categoryAgg.map((c: any) => ({
+        name: String(c.name || ''),
+        color: String(c.color || '#059669'),
+        icon: typeof c.icon === 'string' ? c.icon : '',
+        count: Number(c.count || 0),
+      })),
     });
   } catch (err) {
     console.error('[admin/overview]', (err as Error)?.message || err);
     res.status(500).json({ error: 'Could not load admin overview.' });
+  }
+});
+
+adminRouter.patch('/categories/emoji', requireAdmin, async (req: Request, res: Response) => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: 'Database is not connected.' });
+    return;
+  }
+  const name = String(req.body?.name || '').trim();
+  const icon = String(req.body?.icon || '').trim().slice(0, 16);
+  if (!name) {
+    res.status(400).json({ error: 'Category name is required.' });
+    return;
+  }
+  try {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const result = await CategoryModel.updateMany(
+      { name: { $regex: `^${escaped}$`, $options: 'i' } },
+      { $set: { icon } }
+    );
+    res.json({ ok: true, matched: result.matchedCount, modified: result.modifiedCount });
+  } catch (err) {
+    console.error('[admin/category-emoji]', (err as Error)?.message || err);
+    res.status(500).json({ error: 'Could not update category emoji.' });
   }
 });
 
