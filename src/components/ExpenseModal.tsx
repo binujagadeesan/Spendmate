@@ -255,7 +255,7 @@ export function ExpenseModal({
                     type="button"
                     disabled={creatingCat}
                     onClick={handleQuickAddCategory}
-                    className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap"
+                    className="h-9 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap"
                   >
                     {creatingCat ? '...' : 'Add'}
                   </button>
@@ -332,7 +332,7 @@ export function ExpenseModal({
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+              className="flex-1 h-11 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
             >
               {loading ? 'Saving...' : editingExpense ? 'Save changes' : 'Save expense'}
             </button>

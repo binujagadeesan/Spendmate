@@ -13,14 +13,27 @@
     color-scheme: light;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     overflow-x: clip;
+    color: #0f172a;
+  }
+
+  html.dark body {
+    color: #f1f5f9;
   }
 
   button, a, select, input, [role="button"] {
     touch-action: manipulation;
+  }
+
+  button, a {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   html.dark {
@@ -42,6 +55,7 @@
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
@@ -63,50 +77,54 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* App background themes (light & dark compatible, zero image requests) */
+/* Ocean Blue design system — soft blue gradient canvas & clean white cards */
 .app-canvas {
-  background-color: #f8fafc;
+  background-color: #eef6ff;
+  background-image: linear-gradient(145deg, #f4f9ff 0%, #e8f3ff 48%, #dcebff 100%);
+  background-attachment: fixed;
 }
 
 html.dark .app-canvas {
-  background-color: #020617;
+  background-color: #061224;
+  background-image: linear-gradient(145deg, #061224 0%, #0b1f3d 52%, #07162d 100%);
+  background-attachment: fixed;
 }
 
-html[data-bg-theme="emerald"] .app-canvas {
-  background-image: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 45%, #f8fafc 100%);
-}
-html.dark[data-bg-theme="emerald"] .app-canvas {
-  background-image: linear-gradient(135deg, #022c22 0%, #042f2e 45%, #020617 100%);
-}
-
-html[data-bg-theme="ocean"] .app-canvas {
-  background-image: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 50%, #eef2ff 100%);
-}
-html.dark[data-bg-theme="ocean"] .app-canvas {
-  background-image: linear-gradient(135deg, #0c1a33 0%, #082f49 50%, #020617 100%);
+/* Clean white cards with subtle ocean-blue borders and soft shadows */
+.app-canvas .bg-white.rounded-2xl.border,
+.app-canvas .bg-white.rounded-xl.border,
+.app-canvas aside {
+  border-color: #dbeafe;
+  box-shadow:
+    0 1px 2px rgba(12, 74, 110, 0.04),
+    0 8px 24px -14px rgba(2, 132, 199, 0.16);
 }
 
-html[data-bg-theme="sunset"] .app-canvas {
-  background-image: linear-gradient(135deg, #fff7ed 0%, #fffbeb 48%, #fff1f2 100%);
-}
-html.dark[data-bg-theme="sunset"] .app-canvas {
-  background-image: linear-gradient(135deg, #27120a 0%, #1c1917 50%, #1f0a14 100%);
-}
-
-html[data-bg-theme="lavender"] .app-canvas {
-  background-image: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 50%, #faf5ff 100%);
-}
-html.dark[data-bg-theme="lavender"] .app-canvas {
-  background-image: linear-gradient(135deg, #1e1136 0%, #0f172a 55%, #1a0b2e 100%);
+html.dark .app-canvas .bg-white.rounded-2xl.border,
+html.dark .app-canvas .bg-white.rounded-xl.border,
+html.dark .app-canvas aside {
+  background-color: #0d1d35;
+  border-color: rgba(56, 189, 248, 0.18);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 10px 28px -16px rgba(14, 165, 233, 0.25);
 }
 
-html[data-bg-theme="dots"] .app-canvas {
-  background-color: #f8fafc;
-  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Subtle desktop-only hover elevation for interactive cards */
+@media (hover: hover) {
+  .app-canvas [role="button"].rounded-2xl:hover,
+  .app-canvas button.rounded-xl.border:hover {
+    box-shadow:
+      0 2px 6px rgba(12, 74, 110, 0.08),
+      0 12px 28px -12px rgba(2, 132, 199, 0.22);
+  }
 }
-html.dark[data-bg-theme="dots"] .app-canvas {
-  background-color: #020617;
-  background-image: radial-gradient(#1e293b 1px, transparent 1px);
-  background-size: 20px 20px;
+
+/* Focus ring harmony in Ocean Blue */
+.app-canvas input:focus,
+.app-canvas select:focus,
+.app-canvas textarea:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
 }

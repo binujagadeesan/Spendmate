@@ -174,7 +174,7 @@ export function ExpensesView({
           <button
             type="button"
             onClick={onAddExpense}
-            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="h-4 w-4" />
             <span>Add</span>
@@ -324,7 +324,7 @@ export function ExpensesView({
               <button
                 type="button"
                 onClick={onAddExpense}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add expense</span>

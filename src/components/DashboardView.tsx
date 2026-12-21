@@ -163,7 +163,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={onAddExpense}
-            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
           >
             <Plus className="h-4 w-4" />
             <span>Add expense</span>
@@ -234,7 +234,7 @@ export function DashboardView({
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Cumulative through {formatShortDate(selectedDate)}
           </p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-emerald-700 dark:text-emerald-400">
+          <p className="font-mono tabular-nums text-2xl font-semibold text-sky-700 dark:text-sky-400">
             {formatInr(data.snapshot.cumulativeThroughSelectedPaise)}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -294,7 +294,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('expenses')}
-              className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-1 whitespace-nowrap"
+              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
             >
               <span>View ledger</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -323,8 +323,8 @@ export function DashboardView({
                 <AreaChart data={cumulativeChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="cumFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#059669" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#059669" stopOpacity={0.01} />
+                      <stop offset="5%" stopColor="#0284C7" stopOpacity={0.24} />
+                      <stop offset="95%" stopColor="#0284C7" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -347,7 +347,7 @@ export function DashboardView({
                   <Area
                     type="monotone"
                     dataKey="cumulative"
-                    stroke="#059669"
+                    stroke="#0284C7"
                     strokeWidth={2.2}
                     fill="url(#cumFill)"
                     isAnimationActive={false}
@@ -367,7 +367,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('budgets')}
-              className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
             >
               Budgets
             </button>
@@ -454,7 +454,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => (onOpenComparison ? onOpenComparison() : onNavigate('reports'))}
-                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <span>Detailed comparison</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -585,7 +585,7 @@ export function DashboardView({
                       formatter={(value) => (value === 'previous' ? prevLabel : currLabel)}
                     />
                     <Bar dataKey="previous" fill={isDark ? '#475569' : '#94A3B8'} radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                    <Bar dataKey="current" fill="#059669" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                    <Bar dataKey="current" fill="#0284C7" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -623,7 +623,7 @@ export function DashboardView({
                   contentStyle={tooltipStyle}
                   formatter={(v: unknown) => [`₹${Number(v).toLocaleString('en-IN')}`, 'Total']}
                 />
-                <Bar dataKey="total" fill="#0F766E" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive={false} />
+                <Bar dataKey="total" fill="#0369A1" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -638,7 +638,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('expenses')}
-              className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
             >
               See all
             </button>
@@ -680,7 +680,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('groups')}
-                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
+                className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
               >
                 Open
               </button>

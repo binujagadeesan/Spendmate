@@ -223,7 +223,7 @@ export function ReportsView({
           type="button"
           disabled={exporting}
           onClick={handleExportExcel}
-          className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+          className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
         >
           <Download className="h-4 w-4" />
           <span>{exporting ? 'Exporting...' : 'Export Excel'}</span>
@@ -629,7 +629,7 @@ export function ReportsView({
                   />
                   <Bar
                     dataKey="current"
-                    fill="#059669"
+                    fill="#0284C7"
                     radius={[5, 5, 0, 0]}
                     maxBarSize={30}
                     isAnimationActive={false}

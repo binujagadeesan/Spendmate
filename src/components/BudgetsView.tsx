@@ -300,7 +300,7 @@ export function BudgetsView({
           <button
             type="submit"
             disabled={creatingCat}
-            className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>{creatingCat ? 'Adding...' : 'Add category'}</span>
@@ -590,7 +590,7 @@ export function BudgetsView({
               <button
                 type="submit"
                 disabled={savingCategoryMeta}
-                className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold"
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-semibold"
               >
                 {savingCategoryMeta ? 'Saving...' : 'Save changes'}
               </button>
@@ -697,7 +697,7 @@ export function BudgetsView({
               <button
                 type="submit"
                 disabled={savingBudget}
-                className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold"
               >
                 {savingBudget ? 'Saving...' : 'Save budget'}
               </button>

@@ -353,7 +353,7 @@ function SpendMateShell() {
     return (
       <div className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex items-center justify-center">
         <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
-          <div className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center animate-pulse">
+          <div className="h-8 w-8 rounded-lg bg-sky-600 text-white flex items-center justify-center animate-pulse">
             <Wallet className="h-4 w-4" />
           </div>
           <span>Restoring your session...</span>
@@ -369,9 +369,9 @@ function SpendMateShell() {
   return (
     <div className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-30">
-        <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="h-8 w-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r border-sky-100 dark:border-sky-900/40 bg-white dark:bg-[#0d1d35] z-30">
+        <div className="flex items-center gap-2.5 px-5 h-16 border-b border-sky-100 dark:border-sky-900/40 shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
             <Wallet className="h-4 w-4" />
           </div>
           <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
@@ -390,8 +390,8 @@ function SpendMateShell() {
                 onClick={() => navigateTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-sky-50/60 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -400,14 +400,14 @@ function SpendMateShell() {
             );
           })}
 
-          <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
+          <div className="pt-3 mt-3 border-t border-sky-100 dark:border-sky-900/40">
             <button
               type="button"
               onClick={() => navigateTab('settings')}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                 activeTab === 'settings'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-sky-50/60 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Settings className="h-4 w-4 shrink-0" />
@@ -450,9 +450,9 @@ function SpendMateShell() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
         {/* Compact Mobile Top Bar */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white dark:bg-[#0d1d35] border-b border-sky-100 dark:border-sky-900/40 shadow-2xs">
           <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0">
               <Wallet className="h-4 w-4" />
             </div>
             <span className="font-display text-base font-bold tracking-tight">SpendMate</span>
@@ -559,7 +559,7 @@ function SpendMateShell() {
         {/* Mobile Fixed Bottom Navigation (5 tabs, <= 60px height) */}
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white dark:bg-[#0d1d35] border-t border-sky-100 dark:border-sky-900/40 grid grid-cols-5 items-center"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -571,7 +571,7 @@ function SpendMateShell() {
                 onClick={() => navigateTab(item.id)}
                 className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
-                    ? 'text-emerald-700 dark:text-emerald-400'
+                    ? 'text-sky-600 dark:text-sky-400'
                     : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
