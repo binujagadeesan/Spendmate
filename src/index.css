@@ -108,12 +108,12 @@ html.dark .app-canvas {
   --tab-shadow: rgba(51, 65, 85, 0.16);
 }
 .app-canvas[data-tab="groups"] {
-  --tab-bg-start: #f1ebff;
-  --tab-bg-mid: #e6dcfe;
-  --tab-bg-end: #dacefc;
-  --tab-dot: rgba(124, 58, 237, 0.08);
-  --tab-border: #b398f2;
-  --tab-shadow: rgba(109, 40, 217, 0.18);
+  --tab-bg-start: #f3f4f6;
+  --tab-bg-mid: #e8ebef;
+  --tab-bg-end: #dce1e7;
+  --tab-dot: rgba(71, 85, 105, 0.08);
+  --tab-border: #cbd2da;
+  --tab-shadow: rgba(51, 65, 85, 0.16);
 }
 .app-canvas[data-tab="reports"] {
   --tab-bg-start: #ddf7f4;
@@ -157,12 +157,12 @@ html.dark .app-canvas[data-tab="budgets"] {
   --tab-shadow: rgba(15, 23, 42, 0.3);
 }
 html.dark .app-canvas[data-tab="groups"] {
-  --tab-bg-start: #261947;
-  --tab-bg-mid: #1b1234;
-  --tab-bg-end: #140d27;
-  --tab-dot: rgba(167, 139, 250, 0.07);
-  --tab-border: rgba(167, 139, 250, 0.26);
-  --tab-shadow: rgba(139, 92, 246, 0.2);
+  --tab-bg-start: #232830;
+  --tab-bg-mid: #1a1f26;
+  --tab-bg-end: #14181e;
+  --tab-dot: rgba(148, 163, 184, 0.07);
+  --tab-border: rgba(148, 163, 184, 0.24);
+  --tab-shadow: rgba(15, 23, 42, 0.3);
 }
 html.dark .app-canvas[data-tab="reports"] {
   --tab-bg-start: #0d3230;
