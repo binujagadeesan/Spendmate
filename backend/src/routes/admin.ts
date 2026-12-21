@@ -12,6 +12,7 @@ import {
   GroupModel,
   UserModel,
 } from '../models/index.ts';
+import { buildExcelBuffer } from '../utils/excel.ts';
 
 export const adminRouter = Router();
 
@@ -128,6 +129,86 @@ adminRouter.post('/logout', (req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+function buildLoginAnalytics(users: any[]) {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const days: string[] = [];
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(today.getTime() - i * 86400000);
+    days.push(d.toISOString().slice(0, 10));
+  }
+  const dayLoginMap = new Map<string, number>();
+  const daySignupMap = new Map<string, number>();
+  for (const d of days) {
+    dayLoginMap.set(d, 0);
+    daySignupMap.set(d, 0);
+  }
+
+  let active7d = 0;
+  let active8to30d = 0;
+  let inactive30d = 0;
+  let neverLoggedIn = 0;
+  const nowMs = Date.now();
+  const todayKey = days[days.length - 1];
+  let activeToday = 0;
+
+  for (const u of users) {
+    const createdKey =
+      u.createdAt instanceof Date
+        ? u.createdAt.toISOString().slice(0, 10)
+        : String(u.createdAt || '').slice(0, 10);
+    if (daySignupMap.has(createdKey)) {
+      daySignupMap.set(createdKey, (daySignupMap.get(createdKey) || 0) + 1);
+    }
+
+    const dates: string[] = Array.isArray(u.loginDates) ? u.loginDates : [];
+    for (const d of dates) {
+      if (dayLoginMap.has(d)) {
+        dayLoginMap.set(d, (dayLoginMap.get(d) || 0) + 1);
+      }
+    }
+    if (dates.includes(todayKey)) activeToday += 1;
+
+    if (!u.lastLoginAt) {
+      neverLoggedIn += 1;
+    } else {
+      const diffDays = (nowMs - new Date(u.lastLoginAt).getTime()) / 86400000;
+      if (diffDays <= 7) active7d += 1;
+      else if (diffDays <= 30) active8to30d += 1;
+      else inactive30d += 1;
+    }
+  }
+
+  const dailySeries = days.map((date) => ({
+    date,
+    label: date.slice(5), // MM-DD
+    logins: dayLoginMap.get(date) || 0,
+    signups: daySignupMap.get(date) || 0,
+  }));
+
+  const prev7 = dailySeries.slice(0, 7);
+  const last7 = dailySeries.slice(7, 14);
+  const prev7Logins = prev7.reduce((s, r) => s + r.logins, 0);
+  const last7Logins = last7.reduce((s, r) => s + r.logins, 0);
+  const prev7Signups = prev7.reduce((s, r) => s + r.signups, 0);
+  const last7Signups = last7.reduce((s, r) => s + r.signups, 0);
+
+  return {
+    activeToday,
+    dailySeries,
+    comparison: [
+      { period: 'Previous 7 days', logins: prev7Logins, signups: prev7Signups },
+      { period: 'Last 7 days', logins: last7Logins, signups: last7Signups },
+    ],
+    pieData: [
+      { name: 'Active (7d)', value: active7d },
+      { name: 'Active (8-30d)', value: active8to30d },
+      { name: 'Inactive (30d+)', value: inactive30d },
+      { name: 'Never logged in', value: neverLoggedIn },
+    ].filter((d) => d.value > 0),
+  };
+}
+
 adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) => {
   if (!isMongoConnected()) {
     res.status(503).json({ error: 'Database is not connected.' });
@@ -135,7 +216,7 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
   }
   try {
     const [users, expenseCount, groupCount, expAgg, userExpCounts] = await Promise.all([
-      UserModel.find({}, { name: 1, email: 1, mobile: 1, createdAt: 1, theme: 1 })
+      UserModel.find({}, { name: 1, email: 1, mobile: 1, createdAt: 1, theme: 1, lastLoginAt: 1, loginDates: 1 })
         .sort({ createdAt: -1 })
         .lean(),
       ExpenseModel.countDocuments({}),
@@ -143,6 +224,8 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
       ExpenseModel.aggregate([{ $group: { _id: null, totalPaise: { $sum: '$amountPaise' } } }]),
       ExpenseModel.aggregate([{ $group: { _id: '$userId', count: { $sum: 1 }, totalPaise: { $sum: '$amountPaise' } } }]),
     ]);
+
+    const analytics = buildLoginAnalytics(users as any[]);
 
     const expByUser = new Map<string, { count: number; totalPaise: number }>();
     for (const row of userExpCounts) {
@@ -158,7 +241,9 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
         expenseCount,
         groupCount,
         totalSpendPaise: Number(expAgg[0]?.totalPaise || 0),
+        activeToday: analytics.activeToday,
       },
+      analytics,
       users: users.map((u: any) => {
         const id = String(u._id);
         const info = expByUser.get(id) || { count: 0, totalPaise: 0 };
@@ -176,6 +261,34 @@ adminRouter.get('/overview', requireAdmin, async (_req: Request, res: Response) 
   } catch (err) {
     console.error('[admin/overview]', (err as Error)?.message || err);
     res.status(500).json({ error: 'Could not load admin overview.' });
+  }
+});
+
+adminRouter.get('/export-logins', requireAdmin, async (_req: Request, res: Response) => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: 'Database is not connected.' });
+    return;
+  }
+  try {
+    const users = await UserModel.find({}, { name: 1, email: 1, mobile: 1, createdAt: 1, lastLoginAt: 1, loginDates: 1 })
+      .sort({ createdAt: -1 })
+      .lean();
+    const analytics = buildLoginAnalytics(users as any[]);
+    const rows = analytics.dailySeries.map((r) => [r.date, r.logins, r.signups]);
+    const buffer = await buildExcelBuffer(
+      'Daily Login Trend',
+      ['Date', 'Daily Logins', 'New Signups'],
+      rows
+    );
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="spendmate-login-analytics.xlsx"');
+    res.send(buffer);
+  } catch (err) {
+    console.error('[admin/export-logins]', (err as Error)?.message || err);
+    res.status(500).json({ error: 'Could not export login analytics.' });
   }
 });
 

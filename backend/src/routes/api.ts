@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Router, Response } from 'express';
 import { z } from 'zod';
+import { UserModel } from '../models/index.ts';
 import { isMongoConnected } from '../config/db.ts';
 import { store } from '../data/store.ts';
 import {
@@ -391,6 +392,13 @@ apiRouter.post('/auth/login', async (req, res) => {
     if (!valid) {
       res.status(401).json({ error: 'Invalid email/mobile number or password.' });
       return;
+    }
+    if (isMongoConnected()) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      UserModel.updateOne(
+        { _id: user.id },
+        { $set: { lastLoginAt: new Date() }, $addToSet: { loginDates: todayKey } }
+      ).catch(() => {});
     }
     const token = signToken(user.id);
     setSessionCookie(req, res, token);

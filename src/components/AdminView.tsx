@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Download,
   Eye,
   LogOut,
   RefreshCw,
@@ -11,6 +12,21 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { formatInr } from '../utils/format.ts';
 
 interface AdminStats {
@@ -18,7 +34,17 @@ interface AdminStats {
   expenseCount: number;
   groupCount: number;
   totalSpendPaise: number;
+  activeToday?: number;
 }
+
+interface AdminAnalytics {
+  activeToday: number;
+  dailySeries: Array<{ date: string; label: string; logins: number; signups: number }>;
+  comparison: Array<{ period: string; logins: number; signups: number }>;
+  pieData: Array<{ name: string; value: number }>;
+}
+
+const PIE_COLORS = ['#059669', '#0EA5E9', '#F59E0B', '#94A3B8'];
 
 interface AdminUserRow {
   id: string;
@@ -68,6 +94,7 @@ export function AdminView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [search, setSearch] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -91,6 +118,7 @@ export function AdminView() {
       }
       setAuthenticated(true);
       setStats(data.stats);
+      setAnalytics(data.analytics || null);
       setUsers(Array.isArray(data.users) ? data.users : []);
     } catch {
       setError('Network error. Please try again.');
@@ -298,6 +326,16 @@ export function AdminView() {
             </a>
             <button
               type="button"
+              onClick={() => {
+                window.location.href = '/api/admin/export-logins';
+              }}
+              className="h-9 px-3 rounded-lg theme-btn text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Export Excel</span>
+            </button>
+            <button
+              type="button"
               onClick={loadOverview}
               disabled={loading}
               className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center gap-1.5"
@@ -324,10 +362,16 @@ export function AdminView() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-white rounded-2xl border p-4">
             <p className="text-xs font-medium text-slate-600">Total users</p>
             <p className="font-mono text-2xl font-bold mt-1">{stats?.userCount ?? 0}</p>
+          </div>
+          <div className="bg-white rounded-2xl border p-4">
+            <p className="text-xs font-medium text-slate-600">Active today</p>
+            <p className="font-mono text-2xl font-bold mt-1 text-emerald-700">
+              {stats?.activeToday ?? 0}
+            </p>
           </div>
           <div className="bg-white rounded-2xl border p-4">
             <p className="text-xs font-medium text-slate-600">Total expenses</p>
@@ -344,6 +388,98 @@ export function AdminView() {
             </p>
           </div>
         </div>
+
+        {analytics && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Trend Chart */}
+            <div className="bg-white rounded-2xl border p-4 lg:col-span-2">
+              <h2 className="font-display text-sm font-semibold text-slate-900">
+                Daily logins & signups (last 14 days)
+              </h2>
+              <div className="h-56 mt-3">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={analytics.dailySeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#d1fae5" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Area
+                      type="monotone"
+                      dataKey="logins"
+                      name="Logins"
+                      stroke="#059669"
+                      fill="#a7f3d0"
+                      isAnimationActive={false}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="signups"
+                      name="Signups"
+                      stroke="#0EA5E9"
+                      fill="#bae6fd"
+                      isAnimationActive={false}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Pie Chart */}
+            <div className="bg-white rounded-2xl border p-4">
+              <h2 className="font-display text-sm font-semibold text-slate-900">
+                User activity breakdown
+              </h2>
+              <div className="h-56 mt-3">
+                {analytics.pieData.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                    No user activity yet.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={analytics.pieData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={68}
+                        isAnimationActive={false}
+                      >
+                        {analytics.pieData.map((entry, idx) => (
+                          <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+
+            {/* Comparison Chart */}
+            <div className="bg-white rounded-2xl border p-4 lg:col-span-3">
+              <h2 className="font-display text-sm font-semibold text-slate-900">
+                7-day comparison (previous vs last 7 days)
+              </h2>
+              <div className="h-52 mt-3">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={analytics.comparison}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#d1fae5" />
+                    <XAxis dataKey="period" tick={{ fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Bar dataKey="logins" name="Logins" fill="#059669" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="signups" name="Signups" fill="#0EA5E9" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="bg-white rounded-2xl border overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
