@@ -1,14 +1,25 @@
 import mongoose from 'mongoose';
 import { env } from './env.ts';
 
-let mongoConnected = false;
+let listenersAttached = false;
+
+function attachListeners() {
+  if (listenersAttached) return;
+  listenersAttached = true;
+  mongoose.connection.on('disconnected', () => {
+    console.warn('[SpendMate] MongoDB disconnected.');
+  });
+  mongoose.connection.on('error', (err) => {
+    console.error('[SpendMate] MongoDB connection error:', (err as Error).message);
+  });
+}
 
 export function hasMongoUri(): boolean {
   return Boolean(env.mongoUri);
 }
 
 export function isMongoConnected(): boolean {
-  return mongoConnected && mongoose.connection.readyState === 1;
+  return mongoose.connection.readyState === 1;
 }
 
 export async function connectDatabase(): Promise<boolean> {
@@ -16,13 +27,25 @@ export async function connectDatabase(): Promise<boolean> {
     return false;
   }
 
+  attachListeners();
+
   if (mongoose.connection.readyState === 1) {
-    mongoConnected = true;
     return true;
   }
 
-  // Retry once on transient serverless cold-start issues. Never silently fall
-  // back to the ephemeral /tmp store when MONGODB_URI is explicitly configured.
+  // If another request is already connecting, wait briefly for it to complete.
+  if (mongoose.connection.readyState === 2) {
+    try {
+      await mongoose.connection.asPromise();
+      if (isMongoConnected()) {
+        return true;
+      }
+    } catch {
+      // Fall through to fresh connect attempt below.
+    }
+  }
+
+  // Retry once on transient serverless cold-start or TLS reset issues.
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       await mongoose.connect(env.mongoUri, {
@@ -32,11 +55,9 @@ export async function connectDatabase(): Promise<boolean> {
         maxPoolSize: 5,
         bufferCommands: false,
       });
-      mongoConnected = true;
       console.log('[SpendMate] Connected to MongoDB.');
       return true;
     } catch (err) {
-      mongoConnected = false;
       console.error(
         `[SpendMate] MongoDB connection attempt ${attempt} failed:`,
         (err as Error).message

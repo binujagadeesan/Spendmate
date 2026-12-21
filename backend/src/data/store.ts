@@ -2,7 +2,21 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
-import { isMongoConnected } from '../config/db.ts';
+import { hasMongoUri, isMongoConnected } from '../config/db.ts';
+
+/**
+ * When MONGODB_URI is configured, never silently fall back to the local/tmp
+ * JSON store on transient disconnects — throw so the API returns 503 and retries.
+ */
+function useMongo(): boolean {
+  if (hasMongoUri()) {
+    if (!isMongoConnected()) {
+      throw new Error('DATABASE_UNAVAILABLE');
+    }
+    return true;
+  }
+  return isMongoConnected();
+}
 import {
   BudgetModel,
   CategoryModel,
@@ -253,7 +267,7 @@ export const store = {
   // ---------- USERS ----------
   async findUserByEmail(email: string): Promise<UserRecord | null> {
     const normalized = email.trim().toLowerCase();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await UserModel.findOne({ email: normalized }).lean();
       return doc ? mapUser(doc) : null;
     }
@@ -262,7 +276,7 @@ export const store = {
   },
 
   async findUserById(id: string): Promise<UserRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(id)) return null;
       const doc = await UserModel.findById(id).lean();
       return doc ? mapUser(doc) : null;
@@ -273,7 +287,7 @@ export const store = {
 
   async createUser(input: { name: string; email: string; passwordHash: string }): Promise<UserRecord> {
     const normalized = input.email.trim().toLowerCase();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await UserModel.create({
         name: input.name.trim(),
         email: normalized,
@@ -322,7 +336,7 @@ export const store = {
     id: string,
     patch: Partial<Pick<UserRecord, 'name' | 'theme' | 'passwordHash' | 'resetTokenHash' | 'resetTokenExpiresAt'>>
   ): Promise<UserRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(id)) return null;
       const doc = await UserModel.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).lean();
       return doc ? mapUser(doc) : null;
@@ -336,7 +350,7 @@ export const store = {
   },
 
   async findUserByResetTokenHash(tokenHash: string): Promise<UserRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await UserModel.findOne({ resetTokenHash: tokenHash }).lean();
       return doc ? mapUser(doc) : null;
     }
@@ -349,7 +363,7 @@ export const store = {
     const sortByName = (list: CategoryRecord[]) =>
       list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const existingDocs = await CategoryModel.find({ userId }).lean();
       const existingNames = new Set(existingDocs.map((d: any) => String(d.name).trim().toLowerCase()));
       const missing = DEFAULT_CATEGORIES.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
@@ -399,7 +413,7 @@ export const store = {
   },
 
   async findCategoryById(userId: string, categoryId: string): Promise<CategoryRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(categoryId)) return null;
       const doc = await CategoryModel.findOne({ _id: categoryId, userId }).lean();
       return doc ? mapCategory(doc) : null;
@@ -410,7 +424,7 @@ export const store = {
 
   async createCategory(userId: string, name: string, color: string): Promise<CategoryRecord> {
     const trimmed = name.trim();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await CategoryModel.create({ userId, name: trimmed, color, isDefault: false });
       return mapCategory(doc);
     }
@@ -435,7 +449,7 @@ export const store = {
   },
 
   async deleteCategory(userId: string, categoryId: string): Promise<'deleted' | 'not_found' | 'default' | 'in_use'> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(categoryId)) return 'not_found';
       const cat = await CategoryModel.findOne({ _id: categoryId, userId }).lean();
       if (!cat) return 'not_found';
@@ -459,7 +473,7 @@ export const store = {
 
   // ---------- EXPENSES ----------
   async listExpenses(userId: string): Promise<ExpenseRecord[]> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const docs = await ExpenseModel.find({ userId }).sort({ date: -1, createdAt: -1 }).lean();
       return docs.map(mapExpense);
     }
@@ -479,7 +493,7 @@ export const store = {
       paymentMethod: PaymentMethod;
     }
   ): Promise<ExpenseRecord> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await ExpenseModel.create({ userId, ...input });
       return mapExpense(doc);
     }
@@ -512,7 +526,7 @@ export const store = {
       paymentMethod: PaymentMethod;
     }>
   ): Promise<ExpenseRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(expenseId)) return null;
       const doc = await ExpenseModel.findOneAndUpdate(
         { _id: expenseId, userId },
@@ -534,7 +548,7 @@ export const store = {
   },
 
   async deleteExpense(userId: string, expenseId: string): Promise<boolean> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(expenseId)) return false;
       const res = await ExpenseModel.deleteOne({ _id: expenseId, userId });
       return res.deletedCount > 0;
@@ -549,7 +563,7 @@ export const store = {
 
   // ---------- BUDGETS ----------
   async listBudgets(userId: string): Promise<BudgetRecord[]> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const docs = await BudgetModel.find({ userId }).lean();
       return docs.map(mapBudget);
     }
@@ -563,7 +577,7 @@ export const store = {
     dailyLimitPaise: number | null,
     monthlyLimitPaise: number | null
   ): Promise<BudgetRecord> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await BudgetModel.findOneAndUpdate(
         { userId, categoryId },
         { $set: { dailyLimitPaise, monthlyLimitPaise } },
@@ -595,7 +609,7 @@ export const store = {
   // ---------- GROUPS ----------
   async listGroupsForUser(userId: string, userEmail: string): Promise<GroupRecord[]> {
     const email = userEmail.toLowerCase();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const orConditions: Array<Record<string, unknown>> = [{ userId }];
       if (email) {
         orConditions.push({ email });
@@ -620,7 +634,7 @@ export const store = {
   },
 
   async findGroupById(groupId: string): Promise<GroupRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(groupId)) return null;
       const doc = await GroupModel.findById(groupId).lean();
       return doc ? mapGroup(doc) : null;
@@ -631,7 +645,7 @@ export const store = {
 
   async findGroupByInviteCode(code: string): Promise<GroupRecord | null> {
     const upper = code.trim().toUpperCase();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await GroupModel.findOne({ inviteCode: upper }).lean();
       return doc ? mapGroup(doc) : null;
     }
@@ -641,7 +655,7 @@ export const store = {
 
   async getGroupMemberForUser(groupId: string, userId: string, userEmail: string): Promise<GroupMemberRecord | null> {
     const email = userEmail.toLowerCase();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(groupId)) return null;
       const doc = await GroupMemberModel.findOne({
         groupId,
@@ -665,7 +679,7 @@ export const store = {
 
   async createGroup(creator: UserRecord, name: string, description: string): Promise<{ group: GroupRecord; member: GroupMemberRecord }> {
     const inviteCode = generateInviteCode();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const groupDoc = await GroupModel.create({
         name: name.trim(),
         description: description.trim(),
@@ -707,7 +721,7 @@ export const store = {
   },
 
   async listGroupMembers(groupId: string): Promise<GroupMemberRecord[]> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const docs = await GroupMemberModel.find({ groupId }).sort({ joinedAt: 1 }).lean();
       return docs.map(mapGroupMember);
     }
@@ -728,7 +742,7 @@ export const store = {
       if (existingUser) linkedUserId = existingUser.id;
     }
 
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await GroupMemberModel.create({
         groupId,
         userId: linkedUserId,
@@ -759,7 +773,7 @@ export const store = {
     splits: ExpenseSplitRecord[];
     payments: PaymentRecord[];
   }> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const [members, expenses, splits, payments] = await Promise.all([
         GroupMemberModel.find({ groupId }).sort({ joinedAt: 1 }).lean(),
         GroupExpenseModel.find({ groupId }).sort({ date: -1, createdAt: -1 }).lean(),
@@ -797,7 +811,7 @@ export const store = {
     },
     splitsInput: Array<{ memberId: string; sharePaise: number }>
   ): Promise<{ expense: GroupExpenseRecord; splits: ExpenseSplitRecord[] }> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const expDoc = await GroupExpenseModel.create(input);
       const splitDocs = await ExpenseSplitModel.insertMany(
         splitsInput.map((s) => {
@@ -854,7 +868,7 @@ export const store = {
     },
     splitsInput: Array<{ memberId: string; sharePaise: number }> | null
   ): Promise<{ expense: GroupExpenseRecord; splits: ExpenseSplitRecord[] } | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(expenseId)) return null;
       const expDoc = await GroupExpenseModel.findOneAndUpdate(
         { _id: expenseId, groupId },
@@ -925,7 +939,7 @@ export const store = {
   },
 
   async findPaymentByIdempotencyKey(key: string): Promise<PaymentRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await PaymentModel.findOne({ idempotencyKey: key }).lean();
       return doc ? mapPayment(doc) : null;
     }
@@ -934,7 +948,7 @@ export const store = {
   },
 
   async findSplitById(groupId: string, splitId: string): Promise<ExpenseSplitRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(splitId)) return null;
       const doc = await ExpenseSplitModel.findOne({ _id: splitId, groupId }).lean();
       return doc ? mapSplit(doc) : null;
@@ -944,7 +958,7 @@ export const store = {
   },
 
   async findGroupExpenseById(groupId: string, expenseId: string): Promise<GroupExpenseRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(expenseId)) return null;
       const doc = await GroupExpenseModel.findOne({ _id: expenseId, groupId }).lean();
       return doc ? mapGroupExpense(doc) : null;
@@ -954,7 +968,7 @@ export const store = {
   },
 
   async findPaymentById(groupId: string, paymentId: string): Promise<PaymentRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       if (!isValidObjectId(paymentId)) return null;
       const doc = await PaymentModel.findOne({ _id: paymentId, groupId }).lean();
       return doc ? mapPayment(doc) : null;
@@ -964,7 +978,7 @@ export const store = {
   },
 
   async recomputeSplitTotals(splitId: string, isPayerOwnShare: boolean): Promise<ExpenseSplitRecord | null> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const split = await ExpenseSplitModel.findById(splitId).lean();
       if (!split) return null;
       const payments = await PaymentModel.find({ splitId }).lean();
@@ -1030,7 +1044,7 @@ export const store = {
     verifiedByUserId: string | null;
     verifiedAt: string | null;
   }): Promise<PaymentRecord> {
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await PaymentModel.create(input);
       await this.recomputeSplitTotals(input.splitId, false);
       return mapPayment(doc);
@@ -1054,7 +1068,7 @@ export const store = {
     verifiedByUserId: string
   ): Promise<{ payment: PaymentRecord; split: ExpenseSplitRecord | null } | null> {
     const now = new Date().toISOString();
-    if (isMongoConnected()) {
+    if (useMongo()) {
       const doc = await PaymentModel.findOneAndUpdate(
         { _id: paymentId, groupId },
         { $set: { status, verifiedByUserId, verifiedAt: now } },

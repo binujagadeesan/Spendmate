@@ -56,6 +56,12 @@ export function createApiApp(): Express {
   });
 
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    if (err?.message === 'DATABASE_UNAVAILABLE') {
+      res.status(503).json({
+        error: 'Database is temporarily unavailable. Please try again in a moment.',
+      });
+      return;
+    }
     console.error('[SpendMate API Error]', err.message);
     res.status(500).json({ error: 'Unexpected server error.' });
   });

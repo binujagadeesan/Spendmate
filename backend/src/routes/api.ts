@@ -42,6 +42,17 @@ function safeUser(user: { id: string; name: string; email: string; currency: str
   };
 }
 
+function sendServerError(res: Response, label: string, err: unknown, fallbackMessage: string) {
+  if ((err as Error)?.message === 'DATABASE_UNAVAILABLE') {
+    res.status(503).json({
+      error: 'Database is temporarily unavailable. Please try again in a moment.',
+    });
+    return;
+  }
+  console.error(label, (err as Error)?.message || err);
+  res.status(500).json({ error: fallbackMessage });
+}
+
 // ---------- HEALTH ----------
 apiRouter.get('/health', (_req, res) => {
   res.json({
@@ -187,12 +198,16 @@ apiRouter.post('/auth/logout', (req, res) => {
 apiRouter.use(requireAuth);
 
 apiRouter.get('/auth/me', async (req: AuthRequest, res: Response) => {
-  const user = await store.findUserById(req.userId!);
-  if (!user) {
-    res.status(401).json({ error: 'Account not found.' });
-    return;
+  try {
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
+    }
+    res.json({ user: safeUser(user) });
+  } catch (err) {
+    sendServerError(res, '[SpendMate] GET /auth/me failed:', err, 'Could not load account.');
   }
-  res.json({ user: safeUser(user) });
 });
 
 const updateProfileSchema = z.object({
@@ -246,8 +261,7 @@ apiRouter.get('/categories', async (req: AuthRequest, res: Response) => {
     const categories = await store.listCategories(req.userId!);
     res.json({ categories });
   } catch (err) {
-    console.error('[SpendMate] GET /categories failed:', (err as Error).message);
-    res.status(500).json({ error: 'Could not load categories.' });
+    sendServerError(res, '[SpendMate] GET /categories failed:', err, 'Could not load categories.');
   }
 });
 
@@ -274,7 +288,7 @@ apiRouter.post('/categories', async (req: AuthRequest, res: Response) => {
       res.status(409).json({ error: 'A category with this name already exists.' });
       return;
     }
-    res.status(500).json({ error: 'Could not create category.' });
+    sendServerError(res, '[SpendMate] POST /categories failed:', err, 'Could not create category.');
   }
 });
 
@@ -370,8 +384,7 @@ apiRouter.post('/expenses', async (req: AuthRequest, res: Response) => {
       },
     });
   } catch (err) {
-    console.error('[SpendMate] POST /expenses failed:', (err as Error).message);
-    res.status(500).json({ error: 'Could not save expense.' });
+    sendServerError(res, '[SpendMate] POST /expenses failed:', err, 'Could not save expense.');
   }
 });
 
@@ -520,6 +533,7 @@ apiRouter.put('/budgets', async (req: AuthRequest, res: Response) => {
 
 // ---------- DASHBOARD ----------
 apiRouter.get('/dashboard', async (req: AuthRequest, res: Response) => {
+  try {
   const user = await store.findUserById(req.userId!);
   if (!user) {
     res.status(401).json({ error: 'Account not found.' });
@@ -646,6 +660,9 @@ apiRouter.get('/dashboard', async (req: AuthRequest, res: Response) => {
       groups: groupSnapshots,
     },
   });
+  } catch (err) {
+    sendServerError(res, '[SpendMate] GET /dashboard failed:', err, 'Could not load dashboard.');
+  }
 });
 
 // ---------- GROUPS ----------
