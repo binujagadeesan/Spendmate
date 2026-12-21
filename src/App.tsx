@@ -19,7 +19,7 @@ import { DashboardView } from './components/DashboardView.tsx';
 import { ExpenseModal } from './components/ExpenseModal.tsx';
 import { ExpensesView } from './components/ExpensesView.tsx';
 import { GroupsView } from './components/GroupsView.tsx';
-import { ReportsView } from './components/ReportsView.tsx';
+import { ReportType, ReportsView } from './components/ReportsView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { BootstrapResponse, BudgetResponse, Category, DashboardData, Expense } from './types.ts';
@@ -116,6 +116,7 @@ function SpendMateShell() {
 
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [reportInitialType, setReportInitialType] = useState<ReportType>('monthly');
   const refreshSeqRef = useRef(0);
   const consumedBootstrapRef = useRef<BootstrapResponse | null>(null);
 
@@ -409,6 +410,10 @@ function SpendMateShell() {
               onMonthChange={handleMonthChange}
               onAddExpense={openNewExpense}
               onNavigate={(tab) => setActiveTab(tab)}
+              onOpenComparison={() => {
+                setReportInitialType('comparison');
+                setActiveTab('reports');
+              }}
             />
           )}
 
@@ -443,7 +448,7 @@ function SpendMateShell() {
 
           {activeTab === 'reports' && (
             <ViewErrorBoundary viewName="Reports" onBack={() => setActiveTab('dashboard')}>
-              <ReportsView />
+              <ReportsView initialType={reportInitialType} isDark={theme === 'dark'} />
             </ViewErrorBoundary>
           )}
 

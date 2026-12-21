@@ -1,9 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Download } from 'lucide-react';
+import { CheckCircle2, Download, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { apiRequest, downloadReportFile } from '../api/client.ts';
-import { formatInr, formatMonthShort, formatShortDate, getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
+import { MonthlyComparisonSummary } from '../types.ts';
+import {
+  formatInr,
+  formatMonthLabel,
+  formatMonthShort,
+  formatShortDate,
+  getCurrentMonthStr,
+  getLocalTodayStr,
+  shiftMonth,
+} from '../utils/format.ts';
 
-type ReportType = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'category' | 'group' | 'outstanding';
+export type ReportType =
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'comparison'
+  | 'yearly'
+  | 'category'
+  | 'group'
+  | 'outstanding';
 
 interface ReportGroupOption {
   id: string;
@@ -36,6 +63,7 @@ interface ReportResponse {
   };
   groups?: ReportGroupOption[];
   groupSummaries?: ReportGroupSummary[];
+  comparison?: MonthlyComparisonSummary;
   rows: Array<Record<string, any>>;
 }
 
@@ -43,6 +71,7 @@ const REPORT_TYPES: Array<{ id: ReportType; label: string }> = [
   { id: 'daily', label: 'Daily' },
   { id: 'weekly', label: 'Weekly' },
   { id: 'monthly', label: 'Monthly' },
+  { id: 'comparison', label: 'Monthly comparison' },
   { id: 'yearly', label: 'Yearly revenue' },
   { id: 'category', label: 'Category' },
   { id: 'group', label: 'Group' },
@@ -64,16 +93,28 @@ function defaultRangeFor(type: ReportType): { start: string; end: string } {
   return { start: `${getCurrentMonthStr()}-01`, end: today };
 }
 
-export function ReportsView() {
-  const [type, setType] = useState<ReportType>('monthly');
+export function ReportsView({
+  initialType = 'monthly',
+  isDark = false,
+}: {
+  initialType?: ReportType;
+  isDark?: boolean;
+}) {
+  const [type, setType] = useState<ReportType>(initialType);
   const [startDate, setStartDate] = useState(`${getCurrentMonthStr()}-01`);
   const [endDate, setEndDate] = useState(getLocalTodayStr());
+  const [currentMonth, setCurrentMonth] = useState(getCurrentMonthStr());
+  const [previousMonth, setPreviousMonth] = useState(shiftMonth(getCurrentMonthStr(), -1));
   const [groupCategoryFilter, setGroupCategoryFilter] = useState('');
   const [groupIdFilter, setGroupIdFilter] = useState('');
   const [data, setData] = useState<ReportResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setType(initialType);
+  }, [initialType]);
 
   const buildQueryParams = useCallback(
     (includeFormat?: 'xlsx') => {
@@ -84,6 +125,10 @@ export function ReportsView() {
         endDate,
         today,
       });
+      if (type === 'comparison') {
+        params.set('previousMonth', previousMonth);
+        params.set('currentMonth', currentMonth);
+      }
       if (type === 'group' || type === 'outstanding') {
         if (groupCategoryFilter) params.set('groupCategory', groupCategoryFilter);
         if (groupIdFilter) params.set('groupId', groupIdFilter);
@@ -91,7 +136,7 @@ export function ReportsView() {
       if (includeFormat) params.set('format', includeFormat);
       return params.toString();
     },
-    [type, startDate, endDate, groupCategoryFilter, groupIdFilter]
+    [type, startDate, endDate, previousMonth, currentMonth, groupCategoryFilter, groupIdFilter]
   );
 
   const loadReport = useCallback(async () => {
@@ -127,10 +172,11 @@ export function ReportsView() {
     setExporting(true);
     setError(null);
     try {
-      await downloadReportFile(
-        `/reports?${buildQueryParams('xlsx')}`,
-        `spendmate-${type}-report-${startDate}-to-${endDate}.xlsx`
-      );
+      const filename =
+        type === 'comparison'
+          ? `spendmate-comparison-${previousMonth}-vs-${currentMonth}.xlsx`
+          : `spendmate-${type}-report-${startDate}-to-${endDate}.xlsx`;
+      await downloadReportFile(`/reports?${buildQueryParams('xlsx')}`, filename);
     } catch (err) {
       setError((err as Error).message || 'Could not export Excel report.');
     } finally {
@@ -180,23 +226,43 @@ export function ReportsView() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            aria-label="Start date"
-            value={startDate}
-            onChange={(e) => e.target.value && setStartDate(e.target.value)}
-            className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
-          />
-          <span className="text-xs text-slate-500">to</span>
-          <input
-            type="date"
-            aria-label="End date"
-            value={endDate}
-            onChange={(e) => e.target.value && setEndDate(e.target.value)}
-            className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
-          />
-        </div>
+        {type === 'comparison' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="month"
+              aria-label="Previous month"
+              value={previousMonth}
+              onChange={(e) => e.target.value && setPreviousMonth(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
+            />
+            <span className="text-xs text-slate-500">vs</span>
+            <input
+              type="month"
+              aria-label="Current month"
+              value={currentMonth}
+              onChange={(e) => e.target.value && setCurrentMonth(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
+            />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              aria-label="Start date"
+              value={startDate}
+              onChange={(e) => e.target.value && setStartDate(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
+            />
+            <span className="text-xs text-slate-500">to</span>
+            <input
+              type="date"
+              aria-label="End date"
+              value={endDate}
+              onChange={(e) => e.target.value && setEndDate(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-sm"
+            />
+          </div>
+        )}
       </div>
 
       {(type === 'group' || type === 'outstanding') && Array.isArray(data?.groups) && data.groups.length > 0 && (() => {
@@ -335,7 +401,9 @@ export function ReportsView() {
               {REPORT_TYPES.find((t) => t.id === type)?.label} report
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {formatShortDate(startDate)} — {formatShortDate(endDate)}
+              {type === 'comparison'
+                ? `${formatMonthLabel(previousMonth)} vs ${formatMonthLabel(currentMonth)}`
+                : `${formatShortDate(startDate)} — ${formatShortDate(endDate)}`}
             </p>
           </div>
           <div className="text-right">
@@ -344,15 +412,98 @@ export function ReportsView() {
                 ? 'Total outstanding'
                 : type === 'yearly'
                 ? 'Total net outflow'
+                : type === 'comparison'
+                ? 'Month change'
                 : 'Total amount'}
             </p>
-            <p className={`font-mono tabular-nums text-lg font-semibold ${type === 'outstanding' && (data?.totalPaise || 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
+            <p
+              className={`font-mono tabular-nums text-lg font-semibold ${
+                type === 'outstanding' && (data?.totalPaise || 0) > 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : type === 'comparison' && data?.comparison
+                  ? data.comparison.diffPaise > 0
+                    ? 'text-red-600 dark:text-red-400'
+                    : data.comparison.diffPaise < 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-900 dark:text-white'
+                  : 'text-slate-900 dark:text-white'
+              }`}
+            >
               {type === 'yearly' && data?.summary
                 ? formatInr(data.summary.totalNetOutflowPaise)
+                : type === 'comparison' && data?.comparison
+                ? `${data.comparison.diffPaise > 0 ? '+' : ''}${formatInr(data.comparison.diffPaise)}`
                 : formatInr(data?.totalPaise || 0)}
             </p>
           </div>
         </div>
+
+        {type === 'comparison' && data?.comparison && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {formatMonthLabel(data.comparison.previousMonth)}
+              </p>
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
+                {formatInr(data.comparison.previousTotalPaise)}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {data.comparison.previousTxCount} transactions
+              </p>
+            </div>
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {formatMonthLabel(data.comparison.currentMonth)}
+              </p>
+              <p className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
+                {formatInr(data.comparison.currentTotalPaise)}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {data.comparison.currentTxCount} transactions
+              </p>
+            </div>
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Change (%)</p>
+              <p
+                className={`font-mono tabular-nums text-base font-semibold mt-0.5 ${
+                  data.comparison.diffPaise > 0
+                    ? 'text-red-600 dark:text-red-400'
+                    : data.comparison.diffPaise < 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {data.comparison.changePercent !== null
+                  ? `${data.comparison.changePercent > 0 ? '+' : ''}${data.comparison.changePercent.toFixed(1)}%`
+                  : data.comparison.currentTotalPaise > 0
+                  ? 'New spend'
+                  : '0.0%'}
+              </p>
+            </div>
+            <div className="px-5 py-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {data.comparison.isPartialMonth
+                  ? `Day 1–${data.comparison.paceDay} pace`
+                  : 'Avg per day'}
+              </p>
+              <p
+                className={`font-mono tabular-nums text-base font-semibold mt-0.5 ${
+                  data.comparison.isPartialMonth
+                    ? data.comparison.sameDayDiffPaise > 0
+                      ? 'text-red-600 dark:text-red-400'
+                      : data.comparison.sameDayDiffPaise < 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-900 dark:text-white'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {data.comparison.isPartialMonth
+                  ? `${formatInr(data.comparison.sameDayCurrentPaise)} vs ${formatInr(data.comparison.sameDayPreviousPaise)}`
+                  : `${formatInr(data.comparison.currentAvgDailyPaise)} vs ${formatInr(data.comparison.previousAvgDailyPaise)}`}
+              </p>
+            </div>
+          </div>
+        )}
 
         {type === 'yearly' && data?.summary && (
           <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
@@ -390,6 +541,161 @@ export function ReportsView() {
         ) : data.rows.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             No records found for this date range.
+          </div>
+        ) : type === 'comparison' && data.comparison ? (
+          <div className="space-y-4">
+            <div className="px-5 pt-4 h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={data.comparison.categories.slice(0, 10).map((c) => ({
+                    name: c.categoryName.length > 14 ? `${c.categoryName.slice(0, 13)}…` : c.categoryName,
+                    fullName: c.categoryName,
+                    previous: Math.round(c.previousPaise) / 100,
+                    current: Math.round(c.currentPaise) / 100,
+                  }))}
+                  margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={isDark ? '#1E293B' : '#E2E8F0'}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: isDark ? '#94A3B8' : '#64748B', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: isDark ? '#94A3B8' : '#64748B', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => `₹${v}`}
+                    width={58}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                      borderColor: isDark ? '#334155' : '#E2E8F0',
+                      borderRadius: '12px',
+                      fontSize: '12px',
+                      color: isDark ? '#F1F5F9' : '#0F172A',
+                    }}
+                    labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ''}
+                    formatter={(value: unknown, name: unknown) => [
+                      `₹${Number(value).toLocaleString('en-IN')}`,
+                      name === 'previous'
+                        ? formatMonthShort(data.comparison!.previousMonth)
+                        : formatMonthShort(data.comparison!.currentMonth),
+                    ]}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '12px' }}
+                    formatter={(value) =>
+                      value === 'previous'
+                        ? formatMonthShort(data.comparison!.previousMonth)
+                        : formatMonthShort(data.comparison!.currentMonth)
+                    }
+                  />
+                  <Bar
+                    dataKey="previous"
+                    fill={isDark ? '#475569' : '#94A3B8'}
+                    radius={[5, 5, 0, 0]}
+                    maxBarSize={30}
+                  />
+                  <Bar
+                    dataKey="current"
+                    fill="#059669"
+                    radius={[5, 5, 0, 0]}
+                    maxBarSize={30}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="overflow-x-auto border-t border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500">
+                    <th className="py-3 px-5">Category</th>
+                    <th className="py-3 px-4 text-right">
+                      {formatMonthShort(data.comparison.previousMonth)}
+                    </th>
+                    <th className="py-3 px-4 text-right">
+                      {formatMonthShort(data.comparison.currentMonth)}
+                    </th>
+                    <th className="py-3 px-4 text-right">Difference</th>
+                    <th className="py-3 px-4 text-right">Change</th>
+                    <th className="py-3 px-5">Trend</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {data.comparison.categories.map((c) => {
+                    const higher = c.diffPaise > 0;
+                    const lower = c.diffPaise < 0;
+                    return (
+                      <tr key={c.categoryId}>
+                        <td className="py-3 px-5">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 rounded-sm shrink-0"
+                              style={{ backgroundColor: c.categoryColor }}
+                            />
+                            <span className="font-medium text-slate-900 dark:text-white">
+                              {c.categoryName}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                          {formatInr(c.previousPaise)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                          {formatInr(c.currentPaise)}
+                        </td>
+                        <td
+                          className={`py-3 px-4 text-right font-mono tabular-nums font-semibold ${
+                            higher
+                              ? 'text-red-600 dark:text-red-400'
+                              : lower
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {c.diffPaise > 0 ? `+${formatInr(c.diffPaise)}` : formatInr(c.diffPaise)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-600 dark:text-slate-400">
+                          {c.changePercent !== null
+                            ? `${c.changePercent > 0 ? '+' : ''}${c.changePercent.toFixed(1)}%`
+                            : c.status === 'new'
+                            ? 'New'
+                            : '-'}
+                        </td>
+                        <td className="py-3 px-5">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                              c.status === 'higher' || c.status === 'new'
+                                ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+                                : c.status === 'lower' || c.status === 'dropped'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {higher ? (
+                              <TrendingUp className="h-3 w-3" />
+                            ) : lower ? (
+                              <TrendingDown className="h-3 w-3" />
+                            ) : (
+                              <Minus className="h-3 w-3" />
+                            )}
+                            <span>{c.status}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : type === 'yearly' ? (
           data.rows.some((r) => typeof r.month === 'string') ? (

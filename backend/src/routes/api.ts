@@ -16,6 +16,7 @@ import {
   computeDailyCumulativeSeries,
   computeDailySnapshot,
   computeGroupSummary,
+  computeMonthlyComparison,
 } from '../utils/calculations.ts';
 import { buildCsv } from '../utils/csv.ts';
 import { buildExcelBuffer } from '../utils/excel.ts';
@@ -26,6 +27,7 @@ import {
   isValidMonthStr,
   monthFromDate,
   resolveTodayStr,
+  shiftMonthStr,
 } from '../utils/dates.ts';
 import { paiseToRupees, rupeesToPaise, splitEqualPaise } from '../utils/money.ts';
 
@@ -111,6 +113,13 @@ async function buildDashboardPayload(
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const dailySeries = computeDailyCumulativeSeries(expenses, selectedMonth, todayStr);
   const snapshot = computeDailySnapshot(expenses, selectedDate, todayStr);
+  const monthlyComparison = computeMonthlyComparison(
+    categories,
+    expenses,
+    selectedMonth,
+    shiftMonthStr(selectedMonth, -1),
+    todayStr
+  );
 
   const totalMonthlyBudgetPaise = budgetSummaries.reduce(
     (sum, s) => sum + (s.monthlyLimitPaise || 0),
@@ -199,6 +208,7 @@ async function buildDashboardPayload(
       month,
       totalPaise: monthlyTrendMap.get(month) || 0,
     })),
+    monthlyComparison,
     categoryBreakdown: budgetSummaries
       .filter((s) => s.monthSpentPaise > 0)
       .sort((a, b) => b.monthSpentPaise - a.monthSpentPaise),
@@ -1519,6 +1529,111 @@ apiRouter.get(
   const inRangeExpenses = expenses.filter(
     (e) => e.date >= startParam && e.date <= endParam && !isFutureDate(e.date, todayStr)
   );
+
+  if (reportType === 'comparison') {
+    const currentMonth =
+      typeof req.query.currentMonth === 'string' && isValidMonthStr(req.query.currentMonth)
+        ? req.query.currentMonth
+        : monthFromDate(todayStr);
+    const previousMonth =
+      typeof req.query.previousMonth === 'string' && isValidMonthStr(req.query.previousMonth)
+        ? req.query.previousMonth
+        : shiftMonthStr(currentMonth, -1);
+
+    const comparison = computeMonthlyComparison(
+      categories,
+      expenses,
+      currentMonth,
+      previousMonth,
+      todayStr
+    );
+
+    if (format === 'xlsx') {
+      const buffer = await buildExcelBuffer(
+        'Monthly Comparison',
+        [
+          'Category',
+          `${previousMonth} (INR)`,
+          `${currentMonth} (INR)`,
+          'Difference (INR)',
+          'Change (%)',
+          `${previousMonth} Txns`,
+          `${currentMonth} Txns`,
+          'Status',
+        ],
+        [
+          ...comparison.categories.map((r) => [
+            r.categoryName,
+            paiseToRupees(r.previousPaise),
+            paiseToRupees(r.currentPaise),
+            paiseToRupees(r.diffPaise),
+            r.changePercent !== null ? `${r.changePercent > 0 ? '+' : ''}${r.changePercent.toFixed(1)}%` : r.status === 'new' ? 'New' : '-',
+            r.previousCount,
+            r.currentCount,
+            r.status,
+          ]),
+          [
+            'TOTAL',
+            paiseToRupees(comparison.previousTotalPaise),
+            paiseToRupees(comparison.currentTotalPaise),
+            paiseToRupees(comparison.diffPaise),
+            comparison.changePercent !== null
+              ? `${comparison.changePercent > 0 ? '+' : ''}${comparison.changePercent.toFixed(1)}%`
+              : '-',
+            comparison.previousTxCount,
+            comparison.currentTxCount,
+            comparison.diffPaise > 0 ? 'higher' : comparison.diffPaise < 0 ? 'lower' : 'same',
+          ],
+        ],
+        [1, 2, 3]
+      );
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="spendmate-comparison-${previousMonth}-vs-${currentMonth}.xlsx"`
+      );
+      res.send(buffer);
+      return;
+    }
+
+    if (format === 'csv') {
+      const csv = buildCsv(
+        [
+          'Category',
+          `${previousMonth} (INR)`,
+          `${currentMonth} (INR)`,
+          'Difference (INR)',
+          'Change (%)',
+          'Status',
+        ],
+        comparison.categories.map((r) => [
+          r.categoryName,
+          paiseToRupees(r.previousPaise).toFixed(2),
+          paiseToRupees(r.currentPaise).toFixed(2),
+          paiseToRupees(r.diffPaise).toFixed(2),
+          r.changePercent !== null ? `${r.changePercent.toFixed(1)}%` : r.status === 'new' ? 'New' : '-',
+          r.status,
+        ])
+      );
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="spendmate-comparison-${previousMonth}-vs-${currentMonth}.csv"`
+      );
+      res.send(csv);
+      return;
+    }
+
+    res.json({
+      type: 'comparison',
+      startDate: `${previousMonth}-01`,
+      endDate: `${currentMonth}-01`,
+      totalPaise: comparison.currentTotalPaise,
+      comparison,
+      rows: comparison.categories,
+    });
+    return;
+  }
 
   if (reportType === 'yearly') {
     const cappedEnd = endParam <= todayStr ? endParam : todayStr;

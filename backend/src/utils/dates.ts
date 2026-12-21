@@ -61,6 +61,12 @@ export function monthEndDate(monthStr: string): string {
   return `${monthStr}-${String(daysInMonth(monthStr)).padStart(2, '0')}`;
 }
 
+export function shiftMonthStr(monthStr: string, delta: number): string {
+  const [y, m] = monthStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
 export function isFutureDate(dateStr: string, todayStr: string): boolean {
   return dateStr > todayStr;
 }

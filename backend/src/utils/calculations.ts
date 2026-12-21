@@ -241,6 +241,155 @@ export interface GroupBalanceSummary {
   }>;
 }
 
+export interface CategoryMonthlyComparisonRow {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  previousPaise: number;
+  currentPaise: number;
+  diffPaise: number;
+  changePercent: number | null;
+  previousCount: number;
+  currentCount: number;
+  status: 'higher' | 'lower' | 'new' | 'dropped' | 'same';
+}
+
+export interface MonthlyComparisonSummary {
+  previousMonth: string;
+  currentMonth: string;
+  previousTotalPaise: number;
+  currentTotalPaise: number;
+  diffPaise: number;
+  changePercent: number | null;
+  previousTxCount: number;
+  currentTxCount: number;
+  isPartialMonth: boolean;
+  paceDay: number;
+  sameDayPreviousPaise: number;
+  sameDayCurrentPaise: number;
+  sameDayDiffPaise: number;
+  sameDayChangePercent: number | null;
+  previousAvgDailyPaise: number;
+  currentAvgDailyPaise: number;
+  categories: CategoryMonthlyComparisonRow[];
+}
+
+function percentDelta(prev: number, curr: number): number | null {
+  if (prev <= 0) return null;
+  return Math.round(((curr - prev) / prev) * 1000) / 10;
+}
+
+/**
+ * Compare expenses between a previous month and a current month, overall and
+ * per category. Future-dated expenses (date > todayStr) are excluded.
+ */
+export function computeMonthlyComparison(
+  categories: CategoryRecord[],
+  expenses: ExpenseRecord[],
+  currentMonth: string,
+  previousMonth: string,
+  todayStr: string
+): MonthlyComparisonSummary {
+  const todayMonth = monthFromDate(todayStr);
+  const currDaysTotal = daysInMonth(currentMonth);
+  const prevDaysTotal = daysInMonth(previousMonth);
+  const isCurrentActiveMonth = currentMonth === todayMonth;
+  const elapsedCurrDays = isCurrentActiveMonth
+    ? Math.min(Number(todayStr.slice(8, 10)), currDaysTotal)
+    : currDaysTotal;
+  const isPartialMonth = isCurrentActiveMonth && elapsedCurrDays < currDaysTotal;
+  const paceDay = isPartialMonth ? elapsedCurrDays : Math.max(currDaysTotal, prevDaysTotal);
+  const prevCutoffDay = Math.min(paceDay, prevDaysTotal);
+  const currCutoffDay = Math.min(paceDay, currDaysTotal);
+
+  let previousTotalPaise = 0;
+  let currentTotalPaise = 0;
+  let previousTxCount = 0;
+  let currentTxCount = 0;
+  let sameDayPreviousPaise = 0;
+  let sameDayCurrentPaise = 0;
+
+  const prevByCat = new Map<string, { paise: number; count: number }>();
+  const currByCat = new Map<string, { paise: number; count: number }>();
+
+  for (const exp of expenses) {
+    if (isFutureDate(exp.date, todayStr)) continue;
+    const mKey = monthFromDate(exp.date);
+    const day = Number(exp.date.slice(8, 10));
+
+    if (mKey === previousMonth) {
+      previousTotalPaise += exp.amountPaise;
+      previousTxCount += 1;
+      if (day <= prevCutoffDay) sameDayPreviousPaise += exp.amountPaise;
+      const entry = prevByCat.get(exp.categoryId) || { paise: 0, count: 0 };
+      entry.paise += exp.amountPaise;
+      entry.count += 1;
+      prevByCat.set(exp.categoryId, entry);
+    } else if (mKey === currentMonth) {
+      currentTotalPaise += exp.amountPaise;
+      currentTxCount += 1;
+      if (day <= currCutoffDay) sameDayCurrentPaise += exp.amountPaise;
+      const entry = currByCat.get(exp.categoryId) || { paise: 0, count: 0 };
+      entry.paise += exp.amountPaise;
+      entry.count += 1;
+      currByCat.set(exp.categoryId, entry);
+    }
+  }
+
+  const catIds = new Set<string>([...prevByCat.keys(), ...currByCat.keys()]);
+  const catMap = new Map(categories.map((c) => [c.id, c]));
+
+  const rows: CategoryMonthlyComparisonRow[] = Array.from(catIds)
+    .map((categoryId) => {
+      const cat = catMap.get(categoryId);
+      const prev = prevByCat.get(categoryId) || { paise: 0, count: 0 };
+      const curr = currByCat.get(categoryId) || { paise: 0, count: 0 };
+      const diffPaise = curr.paise - prev.paise;
+      let status: CategoryMonthlyComparisonRow['status'] = 'same';
+      if (prev.paise === 0 && curr.paise > 0) status = 'new';
+      else if (curr.paise === 0 && prev.paise > 0) status = 'dropped';
+      else if (diffPaise > 0) status = 'higher';
+      else if (diffPaise < 0) status = 'lower';
+
+      return {
+        categoryId,
+        categoryName: cat?.name || 'Others',
+        categoryColor: cat?.color || '#64748B',
+        previousPaise: prev.paise,
+        currentPaise: curr.paise,
+        diffPaise,
+        changePercent: percentDelta(prev.paise, curr.paise),
+        previousCount: prev.count,
+        currentCount: curr.count,
+        status,
+      };
+    })
+    .sort((a, b) => Math.abs(b.diffPaise) - Math.abs(a.diffPaise) || b.currentPaise - a.currentPaise);
+
+  const diffPaise = currentTotalPaise - previousTotalPaise;
+  const sameDayDiffPaise = sameDayCurrentPaise - sameDayPreviousPaise;
+
+  return {
+    previousMonth,
+    currentMonth,
+    previousTotalPaise,
+    currentTotalPaise,
+    diffPaise,
+    changePercent: percentDelta(previousTotalPaise, currentTotalPaise),
+    previousTxCount,
+    currentTxCount,
+    isPartialMonth,
+    paceDay: isPartialMonth ? elapsedCurrDays : currDaysTotal,
+    sameDayPreviousPaise,
+    sameDayCurrentPaise,
+    sameDayDiffPaise,
+    sameDayChangePercent: percentDelta(sameDayPreviousPaise, sameDayCurrentPaise),
+    previousAvgDailyPaise: Math.round(previousTotalPaise / Math.max(1, prevDaysTotal)),
+    currentAvgDailyPaise: Math.round(currentTotalPaise / Math.max(1, elapsedCurrDays)),
+    categories: rows,
+  };
+}
+
 /**
  * Derive all group balances solely from persisted GroupExpense, ExpenseSplit,
  * and verified Payment records. Pending verification claims do NOT reduce the

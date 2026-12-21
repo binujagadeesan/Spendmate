@@ -3,7 +3,10 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  Minus,
   Plus,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import {
   Area,
@@ -12,6 +15,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -39,6 +43,7 @@ interface DashboardViewProps {
   onMonthChange: (month: string) => void;
   onAddExpense: () => void;
   onNavigate: (tab: 'expenses' | 'budgets' | 'groups' | 'reports') => void;
+  onOpenComparison?: () => void;
 }
 
 export function DashboardView({
@@ -52,6 +57,7 @@ export function DashboardView({
   onMonthChange,
   onAddExpense,
   onNavigate,
+  onOpenComparison,
 }: DashboardViewProps) {
   const axisColor = isDark ? '#94A3B8' : '#64748B';
   const gridColor = isDark ? '#1E293B' : '#E2E8F0';
@@ -414,6 +420,181 @@ export function DashboardView({
           )}
         </div>
       </div>
+
+      {/* Monthly Comparison: Previous vs Current Month */}
+      {data.monthlyComparison && (() => {
+        const cmp = data.monthlyComparison;
+        const prevLabel = formatMonthShort(cmp.previousMonth);
+        const currLabel = formatMonthShort(cmp.currentMonth);
+        const isIncrease = cmp.diffPaise > 0;
+        const isDecrease = cmp.diffPaise < 0;
+        const paceDiff = cmp.sameDayDiffPaise;
+        const topCats = cmp.categories.slice(0, 6).map((c) => ({
+          name: c.categoryName.length > 14 ? `${c.categoryName.slice(0, 13)}…` : c.categoryName,
+          fullName: c.categoryName,
+          previous: Math.round(c.previousPaise) / 100,
+          current: Math.round(c.currentPaise) / 100,
+        }));
+
+        return (
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  Monthly comparison ({prevLabel} vs {currLabel})
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {cmp.isPartialMonth
+                    ? `Day 1–${cmp.paceDay} pace vs full ${formatMonthLabel(cmp.previousMonth)}`
+                    : `Full-month comparison between ${formatMonthLabel(cmp.previousMonth)} and ${formatMonthLabel(cmp.currentMonth)}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => (onOpenComparison ? onOpenComparison() : onNavigate('reports'))}
+                className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>Detailed comparison</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5 space-y-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatMonthLabel(cmp.previousMonth)}
+                </p>
+                <p className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
+                  {formatInr(cmp.previousTotalPaise)}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {cmp.previousTxCount} txns · Avg {formatInr(cmp.previousAvgDailyPaise)}/day
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5 space-y-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatMonthLabel(cmp.currentMonth)}
+                </p>
+                <p className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
+                  {formatInr(cmp.currentTotalPaise)}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {cmp.currentTxCount} txns · Avg {formatInr(cmp.currentAvgDailyPaise)}/day
+                </p>
+              </div>
+
+              <div
+                className={`rounded-xl border p-3.5 space-y-1 ${
+                  isIncrease
+                    ? 'border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/25'
+                    : isDecrease
+                    ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/25'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40'
+                }`}
+              >
+                <p className="text-xs text-slate-600 dark:text-slate-400">Difference</p>
+                <div className="flex items-center gap-1.5">
+                  {isIncrease ? (
+                    <TrendingUp className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+                  ) : isDecrease ? (
+                    <TrendingDown className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <Minus className="h-4 w-4 text-slate-500 shrink-0" />
+                  )}
+                  <span
+                    className={`font-mono tabular-nums text-lg font-semibold ${
+                      isIncrease
+                        ? 'text-red-700 dark:text-red-400'
+                        : isDecrease
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {cmp.diffPaise > 0 ? `+${formatInr(cmp.diffPaise)}` : formatInr(cmp.diffPaise)}
+                  </span>
+                </div>
+                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                  {cmp.changePercent !== null
+                    ? `${cmp.changePercent > 0 ? '+' : ''}${cmp.changePercent.toFixed(1)}% vs ${prevLabel}`
+                    : cmp.currentTotalPaise > 0
+                    ? `No spend in ${prevLabel}`
+                    : 'No spend in either month'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5 space-y-1">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {cmp.isPartialMonth ? `Same-day pace (Day 1–${cmp.paceDay})` : 'Daily average change'}
+                </p>
+                <p
+                  className={`font-mono tabular-nums text-lg font-semibold ${
+                    paceDiff > 0
+                      ? 'text-red-600 dark:text-red-400'
+                      : paceDiff < 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-900 dark:text-white'
+                  }`}
+                >
+                  {cmp.isPartialMonth
+                    ? paceDiff > 0
+                      ? `+${formatInr(paceDiff)}`
+                      : formatInr(paceDiff)
+                    : cmp.currentAvgDailyPaise - cmp.previousAvgDailyPaise > 0
+                    ? `+${formatInr(cmp.currentAvgDailyPaise - cmp.previousAvgDailyPaise)}/d`
+                    : `${formatInr(cmp.currentAvgDailyPaise - cmp.previousAvgDailyPaise)}/d`}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {cmp.isPartialMonth
+                    ? `${formatInr(cmp.sameDayCurrentPaise)} vs ${formatInr(cmp.sameDayPreviousPaise)} in ${prevLabel}`
+                    : `${formatInr(cmp.currentAvgDailyPaise)} vs ${formatInr(cmp.previousAvgDailyPaise)}/day`}
+                </p>
+              </div>
+            </div>
+
+            {topCats.length > 0 ? (
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={topCats} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: axisColor, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: axisColor, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(v) => `₹${v}`}
+                      width={58}
+                    />
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      labelFormatter={(_, payload) => payload?.[0]?.payload?.fullName || ''}
+                      formatter={(value: unknown, name: unknown) => [
+                        `₹${Number(value).toLocaleString('en-IN')}`,
+                        name === 'previous' ? prevLabel : currLabel,
+                      ]}
+                    />
+                    <Legend
+                      wrapperStyle={{ fontSize: '12px' }}
+                      formatter={(value) => (value === 'previous' ? prevLabel : currLabel)}
+                    />
+                    <Bar dataKey="previous" fill={isDark ? '#475569' : '#94A3B8'} radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="current" fill="#059669" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                No expenses recorded in {prevLabel} or {currLabel} to compare yet.
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Monthly Trend + Recent Transactions + Group Balances */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">

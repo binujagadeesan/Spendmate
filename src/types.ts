@@ -83,6 +83,39 @@ export const GROUP_COLORS: string[] = [
   '#4F46E5', // indigo
 ];
 
+export interface CategoryMonthlyComparisonRow {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  previousPaise: number;
+  currentPaise: number;
+  diffPaise: number;
+  changePercent: number | null;
+  previousCount: number;
+  currentCount: number;
+  status: 'higher' | 'lower' | 'new' | 'dropped' | 'same';
+}
+
+export interface MonthlyComparisonSummary {
+  previousMonth: string;
+  currentMonth: string;
+  previousTotalPaise: number;
+  currentTotalPaise: number;
+  diffPaise: number;
+  changePercent: number | null;
+  previousTxCount: number;
+  currentTxCount: number;
+  isPartialMonth: boolean;
+  paceDay: number;
+  sameDayPreviousPaise: number;
+  sameDayCurrentPaise: number;
+  sameDayDiffPaise: number;
+  sameDayChangePercent: number | null;
+  previousAvgDailyPaise: number;
+  currentAvgDailyPaise: number;
+  categories: CategoryMonthlyComparisonRow[];
+}
+
 export interface DashboardData {
   today: string;
   selectedDate: string;
@@ -102,6 +135,7 @@ export interface DashboardData {
   remainingMonthlyBudgetPaise: number | null;
   dailySeries: DailyCumulativeRow[];
   monthlyTrend: Array<{ month: string; totalPaise: number }>;
+  monthlyComparison?: MonthlyComparisonSummary;
   categoryBreakdown: CategoryBudgetSummary[];
   overspendingAlerts: CategoryBudgetSummary[];
   recentTransactions: Expense[];
