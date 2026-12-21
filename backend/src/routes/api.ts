@@ -1676,8 +1676,8 @@ apiRouter.get(
       monthBuckets.set(key, bucket);
     }
 
-    for (const g of groups) {
-      const data = await store.listGroupData(g.id);
+    const groupDataList = await Promise.all(groups.map((g) => store.listGroupData(g.id)));
+    for (const data of groupDataList) {
       const myMember = data.members.find(
         (mem) =>
           mem.userId === user.id ||
@@ -1881,8 +1881,14 @@ apiRouter.get(
       isSettled: boolean;
     }> = [];
 
-    for (const g of selectedGroups) {
-      const data = await store.listGroupData(g.id);
+    const selectedGroupData = await Promise.all(
+      selectedGroups.map(async (g) => ({
+        g,
+        data: await store.listGroupData(g.id),
+      }))
+    );
+
+    for (const { g, data } of selectedGroupData) {
       const memberMap = new Map(data.members.map((m) => [m.id, m]));
       const expMap = new Map(data.expenses.map((e) => [e.id, e]));
       let gShare = 0;

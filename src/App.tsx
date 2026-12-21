@@ -117,8 +117,25 @@ function SpendMateShell() {
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [reportInitialType, setReportInitialType] = useState<ReportType>('monthly');
+  const [dataVersion, setDataVersion] = useState(0);
+  const [visitedTabs, setVisitedTabs] = useState<Record<Tab, boolean>>(() => {
+    const initial = readInitialTab();
+    return {
+      dashboard: initial === 'dashboard',
+      expenses: initial === 'expenses',
+      budgets: initial === 'budgets',
+      groups: initial === 'groups',
+      reports: initial === 'reports',
+      settings: initial === 'settings',
+    };
+  });
   const refreshSeqRef = useRef(0);
   const consumedBootstrapRef = useRef<BootstrapResponse | null>(null);
+
+  const navigateTab = useCallback((tab: Tab) => {
+    setActiveTab(tab);
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }, []);
 
   const refreshAll = useCallback(async () => {
     if (!user) return;
@@ -136,6 +153,7 @@ function SpendMateShell() {
       setCategories(data.categories);
       setExpenses(data.expenses);
       setBudgetData(data.budgets);
+      setDataVersion((v) => v + 1);
     } catch (err) {
       if (seq !== refreshSeqRef.current) return;
       setError((err as Error).message || 'Could not load SpendMate data.');
@@ -242,6 +260,14 @@ function SpendMateShell() {
       setExpenseModalOpen(false);
       setEditingExpense(null);
       setActiveTab('dashboard');
+      setVisitedTabs({
+        dashboard: true,
+        expenses: false,
+        budgets: false,
+        groups: false,
+        reports: false,
+        settings: false,
+      });
       try {
         sessionStorage.removeItem(ACTIVE_TAB_KEY);
       } catch {
@@ -313,7 +339,7 @@ function SpendMateShell() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
@@ -329,7 +355,7 @@ function SpendMateShell() {
           <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
-              onClick={() => setActiveTab('settings')}
+              onClick={() => navigateTab('settings')}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                 activeTab === 'settings'
                   ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
@@ -395,7 +421,7 @@ function SpendMateShell() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('settings')}
+              onClick={() => navigateTab('settings')}
               aria-label="Settings"
               className="h-10 w-10 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300"
             >
@@ -414,62 +440,80 @@ function SpendMateShell() {
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              data={dashboard}
-              loading={loading}
-              error={error}
-              selectedDate={selectedDate}
-              selectedMonth={selectedMonth}
-              isDark={theme === 'dark'}
-              onDateChange={handleDateChange}
-              onMonthChange={handleMonthChange}
-              onAddExpense={openNewExpense}
-              onNavigate={(tab) => setActiveTab(tab)}
-              onOpenComparison={() => {
-                setReportInitialType('comparison');
-                setActiveTab('reports');
-              }}
-            />
+          {visitedTabs.dashboard && (
+            <div className={activeTab === 'dashboard' ? 'block' : 'hidden'}>
+              <DashboardView
+                data={dashboard}
+                loading={loading}
+                error={error}
+                selectedDate={selectedDate}
+                selectedMonth={selectedMonth}
+                isDark={theme === 'dark'}
+                onDateChange={handleDateChange}
+                onMonthChange={handleMonthChange}
+                onAddExpense={openNewExpense}
+                onNavigate={(tab) => navigateTab(tab)}
+                onOpenComparison={() => {
+                  setReportInitialType('comparison');
+                  navigateTab('reports');
+                }}
+              />
+            </div>
           )}
 
-          {activeTab === 'expenses' && (
-            <ExpensesView
-              expenses={expenses}
-              categories={categories}
-              dailySeries={dashboard?.dailySeries || []}
-              monthlyTotalPaise={dashboard?.monthlyTotalPaise || 0}
-              selectedMonth={selectedMonth}
-              onMonthChange={handleMonthChange}
-              onAddExpense={openNewExpense}
-              onEditExpense={openEditExpense}
-              onChanged={refreshAll}
-            />
+          {visitedTabs.expenses && (
+            <div className={activeTab === 'expenses' ? 'block' : 'hidden'}>
+              <ExpensesView
+                expenses={expenses}
+                categories={categories}
+                dailySeries={dashboard?.dailySeries || []}
+                monthlyTotalPaise={dashboard?.monthlyTotalPaise || 0}
+                selectedMonth={selectedMonth}
+                onMonthChange={handleMonthChange}
+                onAddExpense={openNewExpense}
+                onEditExpense={openEditExpense}
+                onChanged={refreshAll}
+              />
+            </div>
           )}
 
-          {activeTab === 'budgets' && (
-            <BudgetsView
-              budgetData={budgetData}
-              categories={categories}
-              onChanged={refreshAll}
-              onCategoryCreated={handleCategoryCreated}
-              onCategoryDeleted={handleCategoryDeleted}
-            />
+          {visitedTabs.budgets && (
+            <div className={activeTab === 'budgets' ? 'block' : 'hidden'}>
+              <BudgetsView
+                budgetData={budgetData}
+                categories={categories}
+                onChanged={refreshAll}
+                onCategoryCreated={handleCategoryCreated}
+                onCategoryDeleted={handleCategoryDeleted}
+              />
+            </div>
           )}
 
-          {activeTab === 'groups' && (
-            <ViewErrorBoundary viewName="Groups" onBack={() => setActiveTab('dashboard')}>
-              <GroupsView onGlobalRefresh={refreshAll} />
-            </ViewErrorBoundary>
+          {visitedTabs.groups && (
+            <div className={activeTab === 'groups' ? 'block' : 'hidden'}>
+              <ViewErrorBoundary viewName="Groups" onBack={() => navigateTab('dashboard')}>
+                <GroupsView onGlobalRefresh={refreshAll} />
+              </ViewErrorBoundary>
+            </div>
           )}
 
-          {activeTab === 'reports' && (
-            <ViewErrorBoundary viewName="Reports" onBack={() => setActiveTab('dashboard')}>
-              <ReportsView initialType={reportInitialType} isDark={theme === 'dark'} />
-            </ViewErrorBoundary>
+          {visitedTabs.reports && (
+            <div className={activeTab === 'reports' ? 'block' : 'hidden'}>
+              <ViewErrorBoundary viewName="Reports" onBack={() => navigateTab('dashboard')}>
+                <ReportsView
+                  initialType={reportInitialType}
+                  isDark={theme === 'dark'}
+                  dataVersion={dataVersion}
+                />
+              </ViewErrorBoundary>
+            </div>
           )}
 
-          {activeTab === 'settings' && <SettingsView />}
+          {visitedTabs.settings && (
+            <div className={activeTab === 'settings' ? 'block' : 'hidden'}>
+              <SettingsView />
+            </div>
+          )}
         </main>
 
         {/* Mobile Fixed Bottom Navigation (5 tabs, <= 60px height) */}
@@ -484,7 +528,7 @@ function SpendMateShell() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateTab(item.id)}
                 className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
                   active
                     ? 'text-emerald-700 dark:text-emerald-400'

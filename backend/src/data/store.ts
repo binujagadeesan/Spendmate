@@ -375,45 +375,45 @@ export const store = {
       list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
     if (useMongo()) {
-      const [existingDocs, userDoc] = await Promise.all([
-        CategoryModel.find({ userId }).lean(),
-        isValidObjectId(userId)
-          ? UserModel.findById(userId, { hiddenDefaultCategories: 1 }).lean()
-          : Promise.resolve(null),
-      ]);
-      const hidden = new Set(
-        Array.isArray((userDoc as any)?.hiddenDefaultCategories)
-          ? (userDoc as any).hiddenDefaultCategories.map((n: unknown) =>
-              String(n).trim().toLowerCase()
-            )
-          : []
-      );
+      const existingDocs = await CategoryModel.find({ userId }).lean();
       const existingNames = new Set(existingDocs.map((d: any) => String(d.name).trim().toLowerCase()));
-      const missing = DEFAULT_CATEGORIES.filter((c) => {
-        const key = c.name.trim().toLowerCase();
-        return !existingNames.has(key) && !hidden.has(key);
-      });
-      if (missing.length > 0) {
-        try {
-          await CategoryModel.insertMany(
-            missing.map((c) => ({
-              userId,
-              name: c.name,
-              color: c.color,
-              isDefault: true,
-            })),
-            { ordered: false }
-          );
-        } catch (err: any) {
-          const allDuplicate =
-            err?.code === 11000 ||
-            (Array.isArray(err?.writeErrors) &&
-              err.writeErrors.length > 0 &&
-              err.writeErrors.every((we: any) => we?.code === 11000));
-          if (!allDuplicate) throw err;
+      const candidates = DEFAULT_CATEGORIES.filter(
+        (c) => !existingNames.has(c.name.trim().toLowerCase())
+      );
+      if (candidates.length > 0) {
+        const userDoc = isValidObjectId(userId)
+          ? await UserModel.findById(userId, { hiddenDefaultCategories: 1 }).lean()
+          : null;
+        const hidden = new Set(
+          Array.isArray((userDoc as any)?.hiddenDefaultCategories)
+            ? (userDoc as any).hiddenDefaultCategories.map((n: unknown) =>
+                String(n).trim().toLowerCase()
+              )
+            : []
+        );
+        const missing = candidates.filter((c) => !hidden.has(c.name.trim().toLowerCase()));
+        if (missing.length > 0) {
+          try {
+            await CategoryModel.insertMany(
+              missing.map((c) => ({
+                userId,
+                name: c.name,
+                color: c.color,
+                isDefault: true,
+              })),
+              { ordered: false }
+            );
+          } catch (err: any) {
+            const allDuplicate =
+              err?.code === 11000 ||
+              (Array.isArray(err?.writeErrors) &&
+                err.writeErrors.length > 0 &&
+                err.writeErrors.every((we: any) => we?.code === 11000));
+            if (!allDuplicate) throw err;
+          }
+          const updatedDocs = await CategoryModel.find({ userId }).lean();
+          return sortByName(updatedDocs.map(mapCategory));
         }
-        const updatedDocs = await CategoryModel.find({ userId }).lean();
-        return sortByName(updatedDocs.map(mapCategory));
       }
       return sortByName(existingDocs.map(mapCategory));
     }

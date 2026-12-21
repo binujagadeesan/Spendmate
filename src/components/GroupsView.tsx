@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -42,6 +42,8 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [detail, setDetail] = useState<GroupDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const detailCacheRef = useRef<Map<string, GroupDetail>>(new Map());
+  const hasLoadedListRef = useRef(false);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,24 +111,38 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
   const loadGroups = useCallback(async () => {
-    setLoadingList(true);
+    if (!hasLoadedListRef.current) {
+      setLoadingList(true);
+    }
     try {
       const res = await apiRequest<{ groups: GroupListItem[] }>('/groups');
+      hasLoadedListRef.current = true;
       setGroups(Array.isArray(res?.groups) ? res.groups : []);
     } catch (err) {
-      setError((err as Error).message || 'Could not load groups.');
+      if (!hasLoadedListRef.current) {
+        setError((err as Error).message || 'Could not load groups.');
+      }
     } finally {
       setLoadingList(false);
     }
   }, []);
 
   const loadGroupDetail = useCallback(async (groupId: string) => {
-    setLoadingDetail(true);
+    const cached = detailCacheRef.current.get(groupId);
+    if (cached) {
+      setDetail(cached);
+      setLoadingDetail(false);
+    } else {
+      setLoadingDetail(true);
+    }
     try {
       const res = await apiRequest<GroupDetail>(`/groups/${groupId}`);
+      detailCacheRef.current.set(groupId, res);
       setDetail(res);
     } catch (err) {
-      setError((err as Error).message || 'Could not load group details.');
+      if (!cached) {
+        setError((err as Error).message || 'Could not load group details.');
+      }
     } finally {
       setLoadingDetail(false);
     }
@@ -227,6 +243,7 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
       await apiRequest(`/groups/${deleteTarget.id}`, { method: 'DELETE' });
       const deletedName = deleteTarget.name;
       const wasSelected = selectedGroupId === deleteTarget.id;
+      detailCacheRef.current.delete(deleteTarget.id);
       setDeleteTarget(null);
       if (wasSelected) {
         setSelectedGroupId(null);

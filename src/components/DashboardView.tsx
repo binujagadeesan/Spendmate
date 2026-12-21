@@ -350,6 +350,7 @@ export function DashboardView({
                     stroke="#059669"
                     strokeWidth={2.2}
                     fill="url(#cumFill)"
+                    isAnimationActive={false}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -388,6 +389,7 @@ export function DashboardView({
                       innerRadius={48}
                       outerRadius={72}
                       paddingAngle={2}
+                      isAnimationActive={false}
                     >
                       {pieData.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
@@ -582,8 +584,8 @@ export function DashboardView({
                       wrapperStyle={{ fontSize: '12px' }}
                       formatter={(value) => (value === 'previous' ? prevLabel : currLabel)}
                     />
-                    <Bar dataKey="previous" fill={isDark ? '#475569' : '#94A3B8'} radius={[5, 5, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="current" fill="#059669" radius={[5, 5, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="previous" fill={isDark ? '#475569' : '#94A3B8'} radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                    <Bar dataKey="current" fill="#059669" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -621,7 +623,7 @@ export function DashboardView({
                   contentStyle={tooltipStyle}
                   formatter={(v: unknown) => [`₹${Number(v).toLocaleString('en-IN')}`, 'Total']}
                 />
-                <Bar dataKey="total" fill="#0F766E" radius={[6, 6, 0, 0]} maxBarSize={38} />
+                <Bar dataKey="total" fill="#0F766E" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

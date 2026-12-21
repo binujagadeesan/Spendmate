@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Download, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   Bar,
@@ -96,9 +96,11 @@ function defaultRangeFor(type: ReportType): { start: string; end: string } {
 export function ReportsView({
   initialType = 'monthly',
   isDark = false,
+  dataVersion = 0,
 }: {
   initialType?: ReportType;
   isDark?: boolean;
+  dataVersion?: number;
 }) {
   const [type, setType] = useState<ReportType>(initialType);
   const [startDate, setStartDate] = useState(`${getCurrentMonthStr()}-01`);
@@ -111,6 +113,9 @@ export function ReportsView({
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cacheRef = useRef<Map<string, ReportResponse>>(new Map());
+  const lastVersionRef = useRef(dataVersion);
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     setType(initialType);
@@ -140,17 +145,36 @@ export function ReportsView({
   );
 
   const loadReport = useCallback(async () => {
-    setLoading(true);
+    const seq = ++reqSeqRef.current;
+    if (lastVersionRef.current !== dataVersion) {
+      cacheRef.current.clear();
+      lastVersionRef.current = dataVersion;
+    }
+    const qs = buildQueryParams();
+    const cached = cacheRef.current.get(qs);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await apiRequest<ReportResponse>(`/reports?${buildQueryParams()}`);
-      setData(res);
+      const res = await apiRequest<ReportResponse>(`/reports?${qs}`);
+      cacheRef.current.set(qs, res);
+      if (seq === reqSeqRef.current) {
+        setData(res);
+      }
     } catch (err) {
-      setError((err as Error).message || 'Could not load report.');
+      if (!cached && seq === reqSeqRef.current) {
+        setError((err as Error).message || 'Could not load report.');
+      }
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [buildQueryParams]);
+  }, [buildQueryParams, dataVersion]);
 
   useEffect(() => {
     loadReport();
@@ -158,7 +182,6 @@ export function ReportsView({
 
   function handleSelectType(next: ReportType) {
     setType(next);
-    setData(null);
     if (next !== 'group' && next !== 'outstanding') {
       setGroupCategoryFilter('');
       setGroupIdFilter('');
@@ -602,12 +625,14 @@ export function ReportsView({
                     fill={isDark ? '#475569' : '#94A3B8'}
                     radius={[5, 5, 0, 0]}
                     maxBarSize={30}
+                    isAnimationActive={false}
                   />
                   <Bar
                     dataKey="current"
                     fill="#059669"
                     radius={[5, 5, 0, 0]}
                     maxBarSize={30}
+                    isAnimationActive={false}
                   />
                 </BarChart>
               </ResponsiveContainer>
