@@ -917,6 +917,95 @@ export const store = {
     };
   },
 
+  async listGroupsDataMap(groupIds: string[]): Promise<
+    Map<
+      string,
+      {
+        members: GroupMemberRecord[];
+        expenses: GroupExpenseRecord[];
+        splits: ExpenseSplitRecord[];
+        payments: PaymentRecord[];
+      }
+    >
+  > {
+    const result = new Map<
+      string,
+      {
+        members: GroupMemberRecord[];
+        expenses: GroupExpenseRecord[];
+        splits: ExpenseSplitRecord[];
+        payments: PaymentRecord[];
+      }
+    >();
+    for (const id of groupIds) {
+      result.set(id, { members: [], expenses: [], splits: [], payments: [] });
+    }
+    if (groupIds.length === 0) return result;
+
+    if (useMongo()) {
+      const validIds = groupIds.filter(isValidObjectId);
+      if (validIds.length === 0) return result;
+      const [members, expenses, splits, payments] = await Promise.all([
+        GroupMemberModel.find({ groupId: { $in: validIds } }).sort({ joinedAt: 1 }).lean(),
+        GroupExpenseModel.find({ groupId: { $in: validIds } }).sort({ date: -1, createdAt: -1 }).lean(),
+        ExpenseSplitModel.find({ groupId: { $in: validIds } }).lean(),
+        PaymentModel.find({ groupId: { $in: validIds } }).sort({ createdAt: -1 }).lean(),
+      ]);
+      for (const doc of members) {
+        const m = mapGroupMember(doc);
+        result.get(m.groupId)?.members.push(m);
+      }
+      for (const doc of expenses) {
+        const e = mapGroupExpense(doc);
+        result.get(e.groupId)?.expenses.push(e);
+      }
+      for (const doc of splits) {
+        const s = mapSplit(doc);
+        result.get(s.groupId)?.splits.push(s);
+      }
+      for (const doc of payments) {
+        const p = mapPayment(doc);
+        result.get(p.groupId)?.payments.push(p);
+      }
+      return result;
+    }
+
+    const idSet = new Set(groupIds);
+    const db = loadLocalDb();
+    for (const m of db.groupMembers) {
+      if (idSet.has(m.groupId)) result.get(m.groupId)?.members.push(m);
+    }
+    for (const e of db.groupExpenses) {
+      if (idSet.has(e.groupId)) result.get(e.groupId)?.expenses.push(e);
+    }
+    for (const s of db.expenseSplits) {
+      if (idSet.has(s.groupId)) result.get(s.groupId)?.splits.push(s);
+    }
+    for (const p of db.payments) {
+      if (idSet.has(p.groupId)) result.get(p.groupId)?.payments.push(p);
+    }
+    for (const bucket of result.values()) {
+      bucket.members.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+      bucket.expenses.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+      bucket.payments.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+    return result;
+  },
+
+  async linkGroupMemberUserId(memberId: string, userId: string): Promise<void> {
+    if (useMongo()) {
+      if (!isValidObjectId(memberId)) return;
+      await GroupMemberModel.updateOne({ _id: memberId }, { $set: { userId } });
+      return;
+    }
+    const db = loadLocalDb();
+    const m = db.groupMembers.find((x) => x.id === memberId);
+    if (m && !m.userId) {
+      m.userId = userId;
+      persistLocalDb(db);
+    }
+  },
+
   async createGroupExpenseWithSplits(
     input: {
       groupId: string;

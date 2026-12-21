@@ -176,6 +176,7 @@ export interface BootstrapResponse {
   categories: Category[];
   expenses: Expense[];
   budgets: BudgetResponse;
+  groups?: GroupListItem[];
 }
 
 export interface GroupListItem {

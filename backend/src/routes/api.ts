@@ -100,6 +100,74 @@ function buildBudgetPayload(
   };
 }
 
+async function buildEnrichedGroups(
+  user: { id: string; email: string },
+  groups: Awaited<ReturnType<typeof store.listGroupsForUser>>
+) {
+  const userEmailLower = user.email.toLowerCase();
+  const groupDataMap = await store.listGroupsDataMap(groups.map((g) => g.id));
+
+  let groupTotalOwedByYouPaise = 0;
+  let groupTotalReceivablePaise = 0;
+  let groupPendingVerificationCount = 0;
+
+  const groupListItems = groups.map((g) => {
+    const data = groupDataMap.get(g.id) || { members: [], expenses: [], splits: [], payments: [] };
+    const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
+    const myMember = data.members.find(
+      (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === userEmailLower)
+    );
+    const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
+    if (myBalance) {
+      groupTotalOwedByYouPaise += myBalance.totalOwedPaise;
+      groupTotalReceivablePaise += myBalance.totalReceivablePaise;
+    }
+    groupPendingVerificationCount += data.payments.filter(
+      (p) => p.status === 'pending_verification'
+    ).length;
+    const isSettled =
+      data.expenses.length > 0 &&
+      summary.totalOutstandingPaise === 0 &&
+      summary.totalPendingVerificationPaise === 0;
+    const canDelete = myMember?.role === 'admin' || g.createdBy === user.id;
+    return {
+      ...g,
+      memberCount: data.members.length,
+      expenseCount: data.expenses.length,
+      totalExpensePaise: summary.totalExpensePaise,
+      totalOutstandingPaise: summary.totalOutstandingPaise,
+      totalPendingVerificationPaise: summary.totalPendingVerificationPaise,
+      myMemberId: myMember?.id || null,
+      myNetBalancePaise: myBalance?.netBalancePaise || 0,
+      myOwedPaise: myBalance?.totalOwedPaise || 0,
+      myReceivablePaise: myBalance?.totalReceivablePaise || 0,
+      isSettled,
+      canDelete,
+    };
+  });
+
+  const groupSnapshots = groupListItems.map((g) => ({
+    id: g.id,
+    name: g.name,
+    category: g.category,
+    color: g.color,
+    memberCount: g.memberCount,
+    expenseCount: g.expenseCount,
+    totalOutstandingPaise: g.totalOutstandingPaise,
+    totalPendingVerificationPaise: g.totalPendingVerificationPaise,
+    myNetBalancePaise: g.myNetBalancePaise,
+    isSettled: g.isSettled,
+  }));
+
+  return {
+    groupListItems,
+    groupSnapshots,
+    groupTotalOwedByYouPaise,
+    groupTotalReceivablePaise,
+    groupPendingVerificationCount,
+  };
+}
+
 async function buildDashboardPayload(
   user: { id: string; email: string },
   categories: Awaited<ReturnType<typeof store.listCategories>>,
@@ -144,44 +212,14 @@ async function buildDashboardPayload(
     }
   }
 
-  // Group outstanding balances across user's groups
-  let groupTotalOwedByYouPaise = 0;
-  let groupTotalReceivablePaise = 0;
-  let groupPendingVerificationCount = 0;
-  const userEmailLower = user.email.toLowerCase();
-  const groupSnapshots = await Promise.all(
-    groups.map(async (g) => {
-      const data = await store.listGroupData(g.id);
-      const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
-      const myMember = data.members.find(
-        (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === userEmailLower)
-      );
-      const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
-      if (myBalance) {
-        groupTotalOwedByYouPaise += myBalance.totalOwedPaise;
-        groupTotalReceivablePaise += myBalance.totalReceivablePaise;
-      }
-      groupPendingVerificationCount += data.payments.filter(
-        (p) => p.status === 'pending_verification'
-      ).length;
-      const isSettled =
-        data.expenses.length > 0 &&
-        summary.totalOutstandingPaise === 0 &&
-        summary.totalPendingVerificationPaise === 0;
-      return {
-        id: g.id,
-        name: g.name,
-        category: g.category,
-        color: g.color,
-        memberCount: data.members.length,
-        expenseCount: data.expenses.length,
-        totalOutstandingPaise: summary.totalOutstandingPaise,
-        totalPendingVerificationPaise: summary.totalPendingVerificationPaise,
-        myNetBalancePaise: myBalance?.netBalancePaise || 0,
-        isSettled,
-      };
-    })
-  );
+  // Batched group overview (4 queries total instead of 4 * N)
+  const {
+    groupListItems,
+    groupSnapshots,
+    groupTotalOwedByYouPaise,
+    groupTotalReceivablePaise,
+    groupPendingVerificationCount,
+  } = await buildEnrichedGroups(user, groups);
 
   const recentTransactions = expenses.slice(0, 8).map((e) => ({
     ...e,
@@ -191,38 +229,41 @@ async function buildDashboardPayload(
   }));
 
   return {
-    today: todayStr,
-    selectedDate,
-    selectedMonth,
-    snapshot,
-    monthlyTotalPaise: dailySeries.monthlyTotalPaise,
-    futureExcludedCount: dailySeries.futureExcludedCount,
-    futureExcludedPaise: dailySeries.futureExcludedPaise,
-    totalMonthlyBudgetPaise,
-    remainingMonthlyBudgetPaise:
-      totalMonthlyBudgetPaise > 0
-        ? totalMonthlyBudgetPaise - dailySeries.monthlyTotalPaise
-        : null,
-    dailySeries: dailySeries.rows,
-    monthlyTrend: trendMonths.map((month) => ({
-      month,
-      totalPaise: monthlyTrendMap.get(month) || 0,
-    })),
-    monthlyComparison,
-    categoryBreakdown: budgetSummaries
-      .filter((s) => s.monthSpentPaise > 0)
-      .sort((a, b) => b.monthSpentPaise - a.monthSpentPaise),
-    overspendingAlerts: budgetSummaries.filter(
-      (s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'
-    ),
-    recentTransactions,
-    groupOverview: {
-      groupCount: groups.length,
-      owedByYouPaise: groupTotalOwedByYouPaise,
-      receivablePaise: groupTotalReceivablePaise,
-      pendingVerificationCount: groupPendingVerificationCount,
-      groups: groupSnapshots,
+    dashboard: {
+      today: todayStr,
+      selectedDate,
+      selectedMonth,
+      snapshot,
+      monthlyTotalPaise: dailySeries.monthlyTotalPaise,
+      futureExcludedCount: dailySeries.futureExcludedCount,
+      futureExcludedPaise: dailySeries.futureExcludedPaise,
+      totalMonthlyBudgetPaise,
+      remainingMonthlyBudgetPaise:
+        totalMonthlyBudgetPaise > 0
+          ? totalMonthlyBudgetPaise - dailySeries.monthlyTotalPaise
+          : null,
+      dailySeries: dailySeries.rows,
+      monthlyTrend: trendMonths.map((month) => ({
+        month,
+        totalPaise: monthlyTrendMap.get(month) || 0,
+      })),
+      monthlyComparison,
+      categoryBreakdown: budgetSummaries
+        .filter((s) => s.monthSpentPaise > 0)
+        .sort((a, b) => b.monthSpentPaise - a.monthSpentPaise),
+      overspendingAlerts: budgetSummaries.filter(
+        (s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'
+      ),
+      recentTransactions,
+      groupOverview: {
+        groupCount: groups.length,
+        owedByYouPaise: groupTotalOwedByYouPaise,
+        receivablePaise: groupTotalReceivablePaise,
+        pendingVerificationCount: groupPendingVerificationCount,
+        groups: groupSnapshots,
+      },
     },
+    groups: groupListItems,
   };
 }
 
@@ -735,7 +776,7 @@ apiRouter.get(
       selectedMonth,
       todayStr
     );
-    const dashboardPayload = await buildDashboardPayload(
+    const { dashboard: dashboardPayload, groups: groupListItems } = await buildDashboardPayload(
       user,
       categories,
       expenses,
@@ -759,6 +800,7 @@ apiRouter.get(
       categories,
       expenses: monthExpenses,
       budgets: budgetPayload,
+      groups: groupListItems,
     });
   })
 );
@@ -798,7 +840,7 @@ apiRouter.get(
       todayStr
     );
 
-    const payload = await buildDashboardPayload(
+    const { dashboard: payload } = await buildDashboardPayload(
       user,
       categories,
       expenses,
@@ -822,36 +864,8 @@ apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
       return;
     }
     const groups = await store.listGroupsForUser(user.id, user.email);
-    const enriched = await Promise.all(
-      groups.map(async (g) => {
-        const data = await store.listGroupData(g.id);
-        const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
-        const myMember = data.members.find(
-          (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === user.email.toLowerCase())
-        );
-        const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
-        const isSettled =
-          data.expenses.length > 0 &&
-          summary.totalOutstandingPaise === 0 &&
-          summary.totalPendingVerificationPaise === 0;
-        const canDelete = myMember?.role === 'admin' || g.createdBy === user.id;
-        return {
-          ...g,
-          memberCount: data.members.length,
-          expenseCount: data.expenses.length,
-          totalExpensePaise: summary.totalExpensePaise,
-          totalOutstandingPaise: summary.totalOutstandingPaise,
-          totalPendingVerificationPaise: summary.totalPendingVerificationPaise,
-          myMemberId: myMember?.id || null,
-          myNetBalancePaise: myBalance?.netBalancePaise || 0,
-          myOwedPaise: myBalance?.totalOwedPaise || 0,
-          myReceivablePaise: myBalance?.totalReceivablePaise || 0,
-          isSettled,
-          canDelete,
-        };
-      })
-    );
-    res.json({ groups: enriched });
+    const { groupListItems } = await buildEnrichedGroups(user, groups);
+    res.json({ groups: groupListItems });
   } catch (err) {
     sendServerError(res, '[SpendMate] GET /groups failed:', err, 'Could not load groups.');
   }
@@ -990,10 +1004,36 @@ async function requireGroupMember(req: AuthRequest, res: Response, groupId: stri
 
 apiRouter.get('/groups/:groupId', async (req: AuthRequest, res: Response) => {
   try {
-    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
-    if (!ctx) return;
+    const groupId = String(req.params.groupId);
+    // Fetch user, group, and all group data in ONE parallel round-trip (vs 4 sequential RTTs).
+    const [user, group, data] = await Promise.all([
+      store.findUserById(req.userId!),
+      store.findGroupById(groupId),
+      store.listGroupData(groupId),
+    ]);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
+    }
+    if (!group) {
+      res.status(404).json({ error: 'Group not found.' });
+      return;
+    }
+    const userEmailLower = user.email.toLowerCase();
+    const matchedMember = data.members.find(
+      (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === userEmailLower)
+    );
+    if (!matchedMember) {
+      res.status(403).json({ error: 'You are not a member of this group.' });
+      return;
+    }
+    // Link invited member asynchronously without adding latency to the response.
+    if (!matchedMember.userId) {
+      store.linkGroupMemberUserId(matchedMember.id, user.id).catch(() => {});
+      matchedMember.userId = user.id;
+    }
+    const ctx = { user, group, member: matchedMember };
 
-    const data = await store.listGroupData(ctx.group.id);
     const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
     const memberMap = new Map(data.members.map((m) => [m.id, m]));
     const splitsByExp = new Map<string, typeof data.splits>();
@@ -1676,8 +1716,8 @@ apiRouter.get(
       monthBuckets.set(key, bucket);
     }
 
-    const groupDataList = await Promise.all(groups.map((g) => store.listGroupData(g.id)));
-    for (const data of groupDataList) {
+    const groupDataMap = await store.listGroupsDataMap(groups.map((g) => g.id));
+    for (const data of groupDataMap.values()) {
       const myMember = data.members.find(
         (mem) =>
           mem.userId === user.id ||
@@ -1881,14 +1921,9 @@ apiRouter.get(
       isSettled: boolean;
     }> = [];
 
-    const selectedGroupData = await Promise.all(
-      selectedGroups.map(async (g) => ({
-        g,
-        data: await store.listGroupData(g.id),
-      }))
-    );
-
-    for (const { g, data } of selectedGroupData) {
+    const groupDataMap = await store.listGroupsDataMap(selectedGroups.map((g) => g.id));
+    for (const g of selectedGroups) {
+      const data = groupDataMap.get(g.id) || { members: [], expenses: [], splits: [], payments: [] };
       const memberMap = new Map(data.members.map((m) => [m.id, m]));
       const expMap = new Map(data.expenses.map((e) => [e.id, e]));
       let gShare = 0;

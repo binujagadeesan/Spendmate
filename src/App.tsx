@@ -22,7 +22,14 @@ import { GroupsView } from './components/GroupsView.tsx';
 import { ReportType, ReportsView } from './components/ReportsView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
-import { BootstrapResponse, BudgetResponse, Category, DashboardData, Expense } from './types.ts';
+import {
+  BootstrapResponse,
+  BudgetResponse,
+  Category,
+  DashboardData,
+  Expense,
+  GroupListItem,
+} from './types.ts';
 import { getCurrentMonthStr, getLocalTodayStr } from './utils/format.ts';
 
 type Tab = 'dashboard' | 'expenses' | 'budgets' | 'groups' | 'reports' | 'settings';
@@ -110,6 +117,7 @@ function SpendMateShell() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [budgetData, setBudgetData] = useState<BudgetResponse | null>(null);
+  const [groupsList, setGroupsList] = useState<GroupListItem[] | undefined>(undefined);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,6 +161,9 @@ function SpendMateShell() {
       setCategories(data.categories);
       setExpenses(data.expenses);
       setBudgetData(data.budgets);
+      if (Array.isArray(data.groups)) {
+        setGroupsList(data.groups);
+      }
       setDataVersion((v) => v + 1);
     } catch (err) {
       if (seq !== refreshSeqRef.current) return;
@@ -245,6 +256,9 @@ function SpendMateShell() {
         setCategories(initialBootstrap.categories);
         setExpenses(initialBootstrap.expenses);
         setBudgetData(initialBootstrap.budgets);
+        if (Array.isArray(initialBootstrap.groups)) {
+          setGroupsList(initialBootstrap.groups);
+        }
         setError(null);
         setLoading(false);
         return;
@@ -256,6 +270,7 @@ function SpendMateShell() {
       setCategories([]);
       setExpenses([]);
       setBudgetData(null);
+      setGroupsList(undefined);
       setError(null);
       setExpenseModalOpen(false);
       setEditingExpense(null);
@@ -492,7 +507,7 @@ function SpendMateShell() {
           {visitedTabs.groups && (
             <div className={activeTab === 'groups' ? 'block' : 'hidden'}>
               <ViewErrorBoundary viewName="Groups" onBack={() => navigateTab('dashboard')}>
-                <GroupsView onGlobalRefresh={refreshAll} />
+                <GroupsView initialGroups={groupsList} onGlobalRefresh={refreshAll} />
               </ViewErrorBoundary>
             </div>
           )}

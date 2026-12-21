@@ -31,19 +31,24 @@ import {
 } from '../utils/format.ts';
 
 interface GroupsViewProps {
+  initialGroups?: GroupListItem[];
   onGlobalRefresh: () => void;
 }
 
 const GROUP_METHODS: GroupPaymentMethod[] = ['UPI', 'Cash', 'Card', 'Bank Transfer'];
 
-export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
-  const [groups, setGroups] = useState<GroupListItem[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
+export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) {
+  const [groups, setGroups] = useState<GroupListItem[]>(() =>
+    Array.isArray(initialGroups) ? initialGroups : []
+  );
+  const [loadingList, setLoadingList] = useState(() => !Array.isArray(initialGroups));
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [detail, setDetail] = useState<GroupDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const detailCacheRef = useRef<Map<string, GroupDetail>>(new Map());
-  const hasLoadedListRef = useRef(false);
+  const detailInFlightRef = useRef<Set<string>>(new Set());
+  const detailSeqRef = useRef(0);
+  const hasLoadedListRef = useRef(Array.isArray(initialGroups));
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -110,6 +115,14 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   const [reviewingPaymentId, setReviewingPaymentId] = useState<string | null>(null);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
 
+  useEffect(() => {
+    if (Array.isArray(initialGroups)) {
+      hasLoadedListRef.current = true;
+      setGroups(initialGroups);
+      setLoadingList(false);
+    }
+  }, [initialGroups]);
+
   const loadGroups = useCallback(async () => {
     if (!hasLoadedListRef.current) {
       setLoadingList(true);
@@ -127,29 +140,51 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
     }
   }, []);
 
+  const prefetchGroupDetail = useCallback((groupId: string) => {
+    if (detailCacheRef.current.has(groupId) || detailInFlightRef.current.has(groupId)) return;
+    detailInFlightRef.current.add(groupId);
+    apiRequest<GroupDetail>(`/groups/${groupId}`)
+      .then((res) => {
+        detailCacheRef.current.set(groupId, res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        detailInFlightRef.current.delete(groupId);
+      });
+  }, []);
+
   const loadGroupDetail = useCallback(async (groupId: string) => {
+    const seq = ++detailSeqRef.current;
     const cached = detailCacheRef.current.get(groupId);
     if (cached) {
       setDetail(cached);
       setLoadingDetail(false);
     } else {
+      setDetail(null);
       setLoadingDetail(true);
     }
     try {
       const res = await apiRequest<GroupDetail>(`/groups/${groupId}`);
       detailCacheRef.current.set(groupId, res);
-      setDetail(res);
+      if (seq === detailSeqRef.current) {
+        setDetail(res);
+      }
     } catch (err) {
-      if (!cached) {
+      if (!cached && seq === detailSeqRef.current) {
         setError((err as Error).message || 'Could not load group details.');
       }
     } finally {
-      setLoadingDetail(false);
+      if (seq === detailSeqRef.current) {
+        setLoadingDetail(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    loadGroups();
+    // Only fetch immediately if bootstrap didn't already supply groups.
+    if (!hasLoadedListRef.current) {
+      loadGroups();
+    }
   }, [loadGroups]);
 
   useEffect(() => {
@@ -694,6 +729,8 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               return (
                 <div
                   key={g.id}
+                  onMouseEnter={() => prefetchGroupDetail(g.id)}
+                  onFocus={() => prefetchGroupDetail(g.id)}
                   onClick={() => {
                     setError(null);
                     setNotice(null);
