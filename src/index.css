@@ -149,3 +149,59 @@ html.dark .cat-card {
   border-color: var(--cat-border-dark);
   border-left-color: var(--cat-accent);
 }
+
+/* Soft distinct column colors & dividers across all data tables */
+.app-canvas table th:not(:last-child),
+.app-canvas table td:not(:last-child) {
+  border-right: 1px solid rgba(15, 23, 42, 0.06);
+}
+html.dark .app-canvas table th:not(:last-child),
+html.dark .app-canvas table td:not(:last-child) {
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+/* Header column tints (light) */
+.app-canvas table thead th:nth-child(1) { background-color: #e0f2fe; color: #075985; }
+.app-canvas table thead th:nth-child(2) { background-color: #eef2ff; color: #3730a3; }
+.app-canvas table thead th:nth-child(3) { background-color: #f3e8ff; color: #6b21a8; }
+.app-canvas table thead th:nth-child(4) { background-color: #fef3c7; color: #92400e; }
+.app-canvas table thead th:nth-child(5) { background-color: #d1fae5; color: #065f46; }
+.app-canvas table thead th:nth-child(6) { background-color: #ffe4e6; color: #9f1239; }
+.app-canvas table thead th:nth-child(7) { background-color: #ccfbf1; color: #115e59; }
+
+/* Body column soft tints (light) */
+.app-canvas table tbody td:nth-child(1) { background-color: rgba(224, 242, 254, 0.36); }
+.app-canvas table tbody td:nth-child(2) { background-color: rgba(238, 242, 255, 0.36); }
+.app-canvas table tbody td:nth-child(3) { background-color: rgba(243, 232, 255, 0.36); }
+.app-canvas table tbody td:nth-child(4) { background-color: rgba(254, 243, 199, 0.34); }
+.app-canvas table tbody td:nth-child(5) { background-color: rgba(209, 250, 229, 0.38); }
+.app-canvas table tbody td:nth-child(6) { background-color: rgba(255, 228, 230, 0.34); }
+.app-canvas table tbody td:nth-child(7) { background-color: rgba(204, 251, 241, 0.36); }
+
+/* Header column tints (dark) */
+html.dark .app-canvas table thead th:nth-child(1) { background-color: rgba(14, 165, 233, 0.16); color: #7dd3fc; }
+html.dark .app-canvas table thead th:nth-child(2) { background-color: rgba(99, 102, 241, 0.16); color: #a5b4fc; }
+html.dark .app-canvas table thead th:nth-child(3) { background-color: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
+html.dark .app-canvas table thead th:nth-child(4) { background-color: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+html.dark .app-canvas table thead th:nth-child(5) { background-color: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+html.dark .app-canvas table thead th:nth-child(6) { background-color: rgba(244, 63, 94, 0.16); color: #fda4af; }
+html.dark .app-canvas table thead th:nth-child(7) { background-color: rgba(20, 184, 166, 0.16); color: #5eead4; }
+
+/* Body column soft tints (dark) */
+html.dark .app-canvas table tbody td:nth-child(1) { background-color: rgba(14, 165, 233, 0.06); }
+html.dark .app-canvas table tbody td:nth-child(2) { background-color: rgba(99, 102, 241, 0.06); }
+html.dark .app-canvas table tbody td:nth-child(3) { background-color: rgba(168, 85, 247, 0.06); }
+html.dark .app-canvas table tbody td:nth-child(4) { background-color: rgba(245, 158, 11, 0.06); }
+html.dark .app-canvas table tbody td:nth-child(5) { background-color: rgba(16, 185, 129, 0.07); }
+html.dark .app-canvas table tbody td:nth-child(6) { background-color: rgba(244, 63, 94, 0.06); }
+html.dark .app-canvas table tbody td:nth-child(7) { background-color: rgba(20, 184, 166, 0.06); }
+
+/* Crisp hover feedback across tinted table rows */
+@media (hover: hover) {
+  .app-canvas table tbody tr:hover td {
+    filter: brightness(0.96);
+  }
+  html.dark .app-canvas table tbody tr:hover td {
+    filter: brightness(1.18);
+  }
+}
