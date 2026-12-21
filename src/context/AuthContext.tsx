@@ -10,7 +10,7 @@ interface AuthContextValue {
   restoring: boolean;
   initialBootstrap: BootstrapResponse | null;
   clearInitialBootstrap: () => void;
-  login: (identifier: string, password: string) => Promise<void>;
+  login: (credentials: { email?: string; mobile?: string; password: string }) => Promise<void>;
   register: (name: string, email: string, password: string, mobile?: string) => Promise<void>;
   logout: () => Promise<void>;
   toggleTheme: () => void;
@@ -85,10 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (identifier: string, password: string) => {
+    async (credentials: { email?: string; mobile?: string; password: string }) => {
+      const body: { email?: string; mobile?: string; password: string } = {
+        password: credentials.password,
+      };
+      if (credentials.email?.trim()) body.email = credentials.email.trim();
+      if (credentials.mobile?.trim()) body.mobile = credentials.mobile.trim();
       const data = await apiRequest<{ token: string; user: User }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier, password }),
+        body: JSON.stringify(body),
       });
       applySession(data.token, data.user);
     },

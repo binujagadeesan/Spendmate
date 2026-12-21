@@ -351,15 +351,36 @@ apiRouter.post('/auth/login', async (req, res) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials.' });
       return;
     }
-    const loginId = (parsed.data.identifier || parsed.data.mobile || parsed.data.email || '').trim();
+    const emailVal = (parsed.data.email || '').trim();
+    const mobileVal = (parsed.data.mobile || '').trim();
+    const identifierVal = (parsed.data.identifier || '').trim();
     let user = null;
-    if (looksLikeMobile(loginId)) {
-      user = await store.findUserByMobile(loginId);
-    } else if (z.string().email().safeParse(loginId).success) {
-      user = await store.findUserByEmail(loginId);
+    if (emailVal && mobileVal) {
+      if (!z.string().email().safeParse(emailVal).success) {
+        res.status(400).json({ error: 'Enter a valid email address.' });
+        return;
+      }
+      if (!isValidMobileInput(mobileVal)) {
+        res.status(400).json({ error: 'Enter a valid mobile number (10–15 digits).' });
+        return;
+      }
+      const byEmail = await store.findUserByEmail(emailVal);
+      const byMobile = await store.findUserByMobile(mobileVal);
+      if (!byEmail || !byMobile || byEmail.id !== byMobile.id) {
+        res.status(401).json({ error: 'Invalid email, mobile number, or password.' });
+        return;
+      }
+      user = byEmail;
     } else {
-      res.status(400).json({ error: 'Enter a valid email address or mobile number.' });
-      return;
+      const loginId = identifierVal || mobileVal || emailVal;
+      if (looksLikeMobile(loginId)) {
+        user = await store.findUserByMobile(loginId);
+      } else if (z.string().email().safeParse(loginId).success) {
+        user = await store.findUserByEmail(loginId);
+      } else {
+        res.status(400).json({ error: 'Enter a valid email address or mobile number.' });
+        return;
+      }
     }
     if (!user) {
       res.status(401).json({ error: 'Invalid email/mobile number or password.' });

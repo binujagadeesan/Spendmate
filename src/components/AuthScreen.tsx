@@ -29,7 +29,12 @@ export function AuthScreen() {
     setLoading(true);
     try {
       if (mode === 'login') {
-        await login(email.trim(), password);
+        if (!email.trim() && !mobile.trim()) {
+          setError('Enter your email address or mobile number.');
+          setLoading(false);
+          return;
+        }
+        await login({ email: email.trim(), mobile: mobile.trim(), password });
       } else if (mode === 'register') {
         await register(name.trim(), email.trim(), password, mobile.trim());
       } else {
@@ -126,7 +131,7 @@ export function AuthScreen() {
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
                   {mode === 'login'
-                    ? 'Sign in with your email address or mobile number.'
+                    ? 'Enter your email or mobile number and password.'
                     : mode === 'register'
                     ? 'Start tracking personal expenses and shared group bills.'
                     : 'Enter your registered email to request a password reset.'}
@@ -207,21 +212,21 @@ export function AuthScreen() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="auth-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    {mode === 'login' ? 'Email or mobile number' : 'Email address'}
+                    Email address
                   </label>
                   <input
                     id="auth-email"
-                    type={mode === 'login' ? 'text' : 'email'}
-                    required
+                    type="email"
+                    required={mode !== 'login'}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder={mode === 'login' ? 'you@example.com or 9876543210' : 'you@example.com'}
-                    autoComplete={mode === 'login' ? 'username' : 'email'}
+                    placeholder="you@example.com"
+                    autoComplete="email"
                     className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
                   />
                 </div>
 
-                {mode === 'register' && (
+                {mode !== 'forgot' && (
                   <div className="space-y-1.5">
                     <label htmlFor="auth-mobile" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                       Mobile number <span className="text-xs font-normal text-slate-500">(optional)</span>
