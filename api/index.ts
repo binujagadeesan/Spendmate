@@ -13,24 +13,15 @@ function ensureDatabase(): Promise<boolean> {
   }
   if (!dbPromise) {
     dbPromise = connectDatabase()
-      .then((connected) => {
-        if (!connected || !isMongoConnected()) {
-          dbPromise = null;
-          return false;
-        }
-        return true;
-      })
+      .then((connected) => Boolean(connected && isMongoConnected()))
       .catch((err) => {
-        dbPromise = null;
         console.error('[SpendMate] Database init error:', (err as Error).message);
         return false;
       })
       .finally(() => {
-        // Clear resolved promise so future invocations re-check readyState
-        // and transparently reconnect after idle disconnects.
-        if (!isMongoConnected()) {
-          dbPromise = null;
-        }
+        // Always clear once settled so future invocations re-check readyState
+        // and reconnect cleanly after idle disconnects.
+        dbPromise = null;
       });
   }
   return dbPromise;

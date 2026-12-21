@@ -22,7 +22,7 @@ import { GroupsView } from './components/GroupsView.tsx';
 import { ReportsView } from './components/ReportsView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
-import { BudgetResponse, Category, DashboardData, Expense } from './types.ts';
+import { BootstrapResponse, BudgetResponse, Category, DashboardData, Expense } from './types.ts';
 import { getCurrentMonthStr, getLocalTodayStr } from './utils/format.ts';
 
 type Tab = 'dashboard' | 'expenses' | 'budgets' | 'groups' | 'reports' | 'settings';
@@ -101,7 +101,7 @@ const NAV_ITEMS: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard }>
 ];
 
 function SpendMateShell() {
-  const { user, restoring, theme, toggleTheme, logout } = useAuth();
+  const { user, restoring, initialBootstrap, theme, toggleTheme, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>(readInitialTab);
   const [selectedDate, setSelectedDate] = useState(getLocalTodayStr());
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthStr());
@@ -117,6 +117,7 @@ function SpendMateShell() {
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const refreshSeqRef = useRef(0);
+  const consumedBootstrapRef = useRef<BootstrapResponse | null>(null);
 
   const refreshAll = useCallback(async () => {
     if (!user) return;
@@ -125,22 +126,15 @@ function SpendMateShell() {
     setError(null);
     const today = getLocalTodayStr();
     try {
-      const [dashRes, catRes, expRes, budRes] = await Promise.all([
-        apiRequest<DashboardData>(
-          `/dashboard?date=${selectedDate}&month=${selectedMonth}&today=${today}`
-        ),
-        apiRequest<{ categories: Category[] }>('/categories'),
-        apiRequest<{ expenses: Expense[] }>(`/expenses?month=${selectedMonth}`),
-        apiRequest<BudgetResponse>(
-          `/budgets?date=${selectedDate}&month=${selectedMonth}&today=${today}`
-        ),
-      ]);
+      const data = await apiRequest<BootstrapResponse>(
+        `/bootstrap?date=${selectedDate}&month=${selectedMonth}&today=${today}`
+      );
       // Ignore stale responses if a newer refresh was triggered while in flight.
       if (seq !== refreshSeqRef.current) return;
-      setDashboard(dashRes);
-      setCategories(catRes.categories);
-      setExpenses(expRes.expenses);
-      setBudgetData(budRes);
+      setDashboard(data.dashboard);
+      setCategories(data.categories);
+      setExpenses(data.expenses);
+      setBudgetData(data.budgets);
     } catch (err) {
       if (seq !== refreshSeqRef.current) return;
       setError((err as Error).message || 'Could not load SpendMate data.');
@@ -204,8 +198,25 @@ function SpendMateShell() {
 
   useEffect(() => {
     if (user) {
+      if (
+        initialBootstrap &&
+        consumedBootstrapRef.current !== initialBootstrap &&
+        initialBootstrap.user.id === user.id &&
+        initialBootstrap.dashboard.selectedDate === selectedDate &&
+        initialBootstrap.dashboard.selectedMonth === selectedMonth
+      ) {
+        consumedBootstrapRef.current = initialBootstrap;
+        setDashboard(initialBootstrap.dashboard);
+        setCategories(initialBootstrap.categories);
+        setExpenses(initialBootstrap.expenses);
+        setBudgetData(initialBootstrap.budgets);
+        setError(null);
+        setLoading(false);
+        return;
+      }
       refreshAll();
     } else if (!restoring) {
+      consumedBootstrapRef.current = null;
       setDashboard(null);
       setCategories([]);
       setExpenses([]);
@@ -220,7 +231,7 @@ function SpendMateShell() {
         // ignore storage errors
       }
     }
-  }, [user, restoring, refreshAll]);
+  }, [user, restoring, initialBootstrap, selectedDate, selectedMonth, refreshAll]);
 
   function handleDateChange(nextDate: string) {
     setSelectedDate(nextDate);

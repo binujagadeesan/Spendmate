@@ -110,6 +110,14 @@ export interface BudgetResponse {
   alerts: CategoryBudgetSummary[];
 }
 
+export interface BootstrapResponse {
+  user: User;
+  dashboard: DashboardData;
+  categories: Category[];
+  expenses: Expense[];
+  budgets: BudgetResponse;
+}
+
 export interface GroupListItem {
   id: string;
   name: string;

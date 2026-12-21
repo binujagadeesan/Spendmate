@@ -53,6 +53,160 @@ function sendServerError(res: Response, label: string, err: unknown, fallbackMes
   res.status(500).json({ error: fallbackMessage });
 }
 
+function wrapAsync(
+  label: string,
+  fallbackMessage: string,
+  fn: (req: AuthRequest, res: Response) => Promise<void>
+) {
+  return (req: AuthRequest, res: Response) => {
+    fn(req, res).catch((err) => sendServerError(res, label, err, fallbackMessage));
+  };
+}
+
+function buildBudgetPayload(
+  categories: Awaited<ReturnType<typeof store.listCategories>>,
+  budgets: Awaited<ReturnType<typeof store.listBudgets>>,
+  expenses: Awaited<ReturnType<typeof store.listExpenses>>,
+  selectedDate: string,
+  selectedMonth: string,
+  todayStr: string
+) {
+  const summaries = computeCategoryBudgetSummaries(
+    categories,
+    budgets,
+    expenses,
+    selectedDate,
+    selectedMonth,
+    todayStr
+  );
+  const totalMonthlyBudgetPaise = summaries.reduce(
+    (sum, s) => sum + (s.monthlyLimitPaise || 0),
+    0
+  );
+  const totalMonthlySpentPaise = summaries.reduce((sum, s) => sum + s.monthSpentPaise, 0);
+
+  return {
+    date: selectedDate,
+    month: selectedMonth,
+    today: todayStr,
+    totalMonthlyBudgetPaise,
+    totalMonthlySpentPaise,
+    remainingMonthlyBudgetPaise:
+      totalMonthlyBudgetPaise > 0 ? totalMonthlyBudgetPaise - totalMonthlySpentPaise : null,
+    summaries,
+    alerts: summaries.filter((s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'),
+  };
+}
+
+async function buildDashboardPayload(
+  user: { id: string; email: string },
+  categories: Awaited<ReturnType<typeof store.listCategories>>,
+  expenses: Awaited<ReturnType<typeof store.listExpenses>>,
+  groups: Awaited<ReturnType<typeof store.listGroupsForUser>>,
+  budgetSummaries: ReturnType<typeof computeCategoryBudgetSummaries>,
+  selectedDate: string,
+  selectedMonth: string,
+  todayStr: string
+) {
+  const categoryMap = new Map(categories.map((c) => [c.id, c]));
+  const dailySeries = computeDailyCumulativeSeries(expenses, selectedMonth, todayStr);
+  const snapshot = computeDailySnapshot(expenses, selectedDate, todayStr);
+
+  const totalMonthlyBudgetPaise = budgetSummaries.reduce(
+    (sum, s) => sum + (s.monthlyLimitPaise || 0),
+    0
+  );
+
+  // Build last 6 months trend (excluding future expenses)
+  const monthlyTrendMap = new Map<string, number>();
+  const [yNow, mNow] = selectedMonth.split('-').map(Number);
+  const trendMonths: string[] = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const dt = new Date(Date.UTC(yNow, mNow - 1 - i, 1));
+    const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+    trendMonths.push(key);
+    monthlyTrendMap.set(key, 0);
+  }
+  for (const exp of expenses) {
+    if (isFutureDate(exp.date, todayStr)) continue;
+    const mKey = monthFromDate(exp.date);
+    if (monthlyTrendMap.has(mKey)) {
+      monthlyTrendMap.set(mKey, (monthlyTrendMap.get(mKey) || 0) + exp.amountPaise);
+    }
+  }
+
+  // Group outstanding balances across user's groups
+  let groupTotalOwedByYouPaise = 0;
+  let groupTotalReceivablePaise = 0;
+  let groupPendingVerificationCount = 0;
+  const userEmailLower = user.email.toLowerCase();
+  const groupSnapshots = await Promise.all(
+    groups.map(async (g) => {
+      const data = await store.listGroupData(g.id);
+      const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
+      const myMember = data.members.find(
+        (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === userEmailLower)
+      );
+      const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
+      if (myBalance) {
+        groupTotalOwedByYouPaise += myBalance.totalOwedPaise;
+        groupTotalReceivablePaise += myBalance.totalReceivablePaise;
+      }
+      groupPendingVerificationCount += data.payments.filter(
+        (p) => p.status === 'pending_verification'
+      ).length;
+      return {
+        id: g.id,
+        name: g.name,
+        memberCount: data.members.length,
+        totalOutstandingPaise: summary.totalOutstandingPaise,
+        myNetBalancePaise: myBalance?.netBalancePaise || 0,
+      };
+    })
+  );
+
+  const recentTransactions = expenses.slice(0, 8).map((e) => ({
+    ...e,
+    categoryName: categoryMap.get(e.categoryId)?.name || 'Others',
+    categoryColor: categoryMap.get(e.categoryId)?.color || '#64748B',
+    isFuture: isFutureDate(e.date, todayStr),
+  }));
+
+  return {
+    today: todayStr,
+    selectedDate,
+    selectedMonth,
+    snapshot,
+    monthlyTotalPaise: dailySeries.monthlyTotalPaise,
+    futureExcludedCount: dailySeries.futureExcludedCount,
+    futureExcludedPaise: dailySeries.futureExcludedPaise,
+    totalMonthlyBudgetPaise,
+    remainingMonthlyBudgetPaise:
+      totalMonthlyBudgetPaise > 0
+        ? totalMonthlyBudgetPaise - dailySeries.monthlyTotalPaise
+        : null,
+    dailySeries: dailySeries.rows,
+    monthlyTrend: trendMonths.map((month) => ({
+      month,
+      totalPaise: monthlyTrendMap.get(month) || 0,
+    })),
+    categoryBreakdown: budgetSummaries
+      .filter((s) => s.monthSpentPaise > 0)
+      .sort((a, b) => b.monthSpentPaise - a.monthSpentPaise),
+    overspendingAlerts: budgetSummaries.filter(
+      (s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'
+    ),
+    recentTransactions,
+    groupOverview: {
+      groupCount: groups.length,
+      owedByYouPaise: groupTotalOwedByYouPaise,
+      receivablePaise: groupTotalReceivablePaise,
+      pendingVerificationCount: groupPendingVerificationCount,
+      groups: groupSnapshots,
+    },
+  };
+}
+
 // ---------- HEALTH ----------
 apiRouter.get('/health', (_req, res) => {
   res.json({
@@ -80,7 +234,7 @@ apiRouter.post('/auth/register', async (req, res) => {
       res.status(409).json({ error: 'An account with this email already exists.' });
       return;
     }
-    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
     const user = await store.createUser({
       name: parsed.data.name,
       email: parsed.data.email,
@@ -90,8 +244,7 @@ apiRouter.post('/auth/register', async (req, res) => {
     setSessionCookie(req, res, token);
     res.status(201).json({ token, user: safeUser(user) });
   } catch (err) {
-    console.error('[auth/register]', err);
-    res.status(500).json({ error: 'Could not create account. Please try again.' });
+    sendServerError(res, '[auth/register]', err, 'Could not create account. Please try again.');
   }
 });
 
@@ -121,8 +274,7 @@ apiRouter.post('/auth/login', async (req, res) => {
     setSessionCookie(req, res, token);
     res.json({ token, user: safeUser(user) });
   } catch (err) {
-    console.error('[auth/login]', err);
-    res.status(500).json({ error: 'Sign in failed. Please try again.' });
+    sendServerError(res, '[auth/login]', err, 'Sign in failed. Please try again.');
   }
 });
 
@@ -176,7 +328,7 @@ apiRouter.post('/auth/reset-password', async (req, res) => {
       res.status(400).json({ error: 'Reset token is invalid or has expired.' });
       return;
     }
-    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
     await store.updateUser(user.id, {
       passwordHash,
       resetTokenHash: null,
@@ -184,8 +336,7 @@ apiRouter.post('/auth/reset-password', async (req, res) => {
     });
     res.json({ message: 'Password updated successfully. You can now sign in.' });
   } catch (err) {
-    console.error('[auth/reset-password]', err);
-    res.status(500).json({ error: 'Could not reset password.' });
+    sendServerError(res, '[auth/reset-password]', err, 'Could not reset password.');
   }
 });
 
@@ -215,45 +366,51 @@ const updateProfileSchema = z.object({
   theme: z.enum(['light', 'dark']).optional(),
 });
 
-apiRouter.patch('/auth/me', async (req: AuthRequest, res: Response) => {
-  const parsed = updateProfileSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input.' });
-    return;
-  }
-  const updated = await store.updateUser(req.userId!, parsed.data);
-  if (!updated) {
-    res.status(404).json({ error: 'User not found.' });
-    return;
-  }
-  res.json({ user: safeUser(updated) });
-});
+apiRouter.patch(
+  '/auth/me',
+  wrapAsync('[SpendMate] PATCH /auth/me failed:', 'Could not update profile.', async (req, res) => {
+    const parsed = updateProfileSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input.' });
+      return;
+    }
+    const updated = await store.updateUser(req.userId!, parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    res.json({ user: safeUser(updated) });
+  })
+);
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(128),
 });
 
-apiRouter.post('/auth/change-password', async (req: AuthRequest, res: Response) => {
-  const parsed = changePasswordSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input.' });
-    return;
-  }
-  const user = await store.findUserById(req.userId!);
-  if (!user) {
-    res.status(404).json({ error: 'User not found.' });
-    return;
-  }
-  const valid = await bcrypt.compare(parsed.data.currentPassword, user.passwordHash);
-  if (!valid) {
-    res.status(400).json({ error: 'Current password is incorrect.' });
-    return;
-  }
-  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
-  await store.updateUser(user.id, { passwordHash });
-  res.json({ message: 'Password updated successfully.' });
-});
+apiRouter.post(
+  '/auth/change-password',
+  wrapAsync('[SpendMate] POST /auth/change-password failed:', 'Could not change password.', async (req, res) => {
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input.' });
+      return;
+    }
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    const valid = await bcrypt.compare(parsed.data.currentPassword, user.passwordHash);
+    if (!valid) {
+      res.status(400).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await store.updateUser(user.id, { passwordHash });
+    res.json({ message: 'Password updated successfully.' });
+  })
+);
 
 // ---------- CATEGORIES ----------
 apiRouter.get('/categories', async (req: AuthRequest, res: Response) => {
@@ -292,51 +449,57 @@ apiRouter.post('/categories', async (req: AuthRequest, res: Response) => {
   }
 });
 
-apiRouter.delete('/categories/:id', async (req: AuthRequest, res: Response) => {
-  const result = await store.deleteCategory(req.userId!, String(req.params.id));
-  if (result === 'not_found') {
-    res.status(404).json({ error: 'Category not found.' });
-    return;
-  }
-  if (result === 'default') {
-    res.status(400).json({ error: 'Default categories cannot be deleted.' });
-    return;
-  }
-  if (result === 'in_use') {
-    res.status(409).json({ error: 'Cannot delete a category that has recorded expenses.' });
-    return;
-  }
-  res.json({ ok: true });
-});
+apiRouter.delete(
+  '/categories/:id',
+  wrapAsync('[SpendMate] DELETE /categories/:id failed:', 'Could not delete category.', async (req, res) => {
+    const result = await store.deleteCategory(req.userId!, String(req.params.id));
+    if (result === 'not_found') {
+      res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
+    if (result === 'default') {
+      res.status(400).json({ error: 'Default categories cannot be deleted.' });
+      return;
+    }
+    if (result === 'in_use') {
+      res.status(409).json({ error: 'Cannot delete a category that has recorded expenses.' });
+      return;
+    }
+    res.json({ ok: true });
+  })
+);
 
 // ---------- EXPENSES ----------
-apiRouter.get('/expenses', async (req: AuthRequest, res: Response) => {
-  const [expenses, categories] = await Promise.all([
-    store.listExpenses(req.userId!),
-    store.listCategories(req.userId!),
-  ]);
-  const categoryMap = new Map(categories.map((c) => [c.id, c]));
-  const monthFilter = typeof req.query.month === 'string' && isValidMonthStr(req.query.month) ? req.query.month : null;
-  const dateFilter = typeof req.query.date === 'string' && isValidDateStr(req.query.date) ? req.query.date : null;
-  const categoryFilter = typeof req.query.categoryId === 'string' ? req.query.categoryId : null;
-  const methodFilter = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : null;
+apiRouter.get(
+  '/expenses',
+  wrapAsync('[SpendMate] GET /expenses failed:', 'Could not load expenses.', async (req, res) => {
+    const [expenses, categories] = await Promise.all([
+      store.listExpenses(req.userId!),
+      store.listCategories(req.userId!),
+    ]);
+    const categoryMap = new Map(categories.map((c) => [c.id, c]));
+    const monthFilter = typeof req.query.month === 'string' && isValidMonthStr(req.query.month) ? req.query.month : null;
+    const dateFilter = typeof req.query.date === 'string' && isValidDateStr(req.query.date) ? req.query.date : null;
+    const categoryFilter = typeof req.query.categoryId === 'string' ? req.query.categoryId : null;
+    const methodFilter = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : null;
 
-  const filtered = expenses.filter((e) => {
-    if (monthFilter && monthFromDate(e.date) !== monthFilter) return false;
-    if (dateFilter && e.date !== dateFilter) return false;
-    if (categoryFilter && e.categoryId !== categoryFilter) return false;
-    if (methodFilter && e.paymentMethod !== methodFilter) return false;
-    return true;
-  });
+    const filtered = expenses.filter((e) => {
+      if (monthFilter && monthFromDate(e.date) !== monthFilter) return false;
+      if (dateFilter && e.date !== dateFilter) return false;
+      if (categoryFilter && e.categoryId !== categoryFilter) return false;
+      if (methodFilter && e.paymentMethod !== methodFilter) return false;
+      return true;
+    });
 
-  res.json({
-    expenses: filtered.map((e) => ({
-      ...e,
-      categoryName: categoryMap.get(e.categoryId)?.name || 'Others',
-      categoryColor: categoryMap.get(e.categoryId)?.color || '#64748B',
-    })),
-  });
-});
+    res.json({
+      expenses: filtered.map((e) => ({
+        ...e,
+        categoryName: categoryMap.get(e.categoryId)?.name || 'Others',
+        categoryColor: categoryMap.get(e.categoryId)?.color || '#64748B',
+      })),
+    });
+  })
+);
 
 const expenseSchema = z.object({
   categoryId: z.string().trim().min(1, 'Select a category.'),
@@ -390,106 +553,90 @@ apiRouter.post('/expenses', async (req: AuthRequest, res: Response) => {
 
 const expenseUpdateSchema = expenseSchema.partial();
 
-apiRouter.put('/expenses/:id', async (req: AuthRequest, res: Response) => {
-  const rawBody: Record<string, unknown> = { ...req.body };
-  if (req.body?.amountRupees !== undefined) {
-    rawBody.amountRupees = Number(req.body.amountRupees);
-  }
-  const parsed = expenseUpdateSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid expense update.' });
-    return;
-  }
-  const patch: Record<string, unknown> = {};
-  if (parsed.data.categoryId !== undefined) {
-    const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
-    if (!cat) {
-      res.status(404).json({ error: 'Selected category was not found.' });
+apiRouter.put(
+  '/expenses/:id',
+  wrapAsync('[SpendMate] PUT /expenses/:id failed:', 'Could not update expense.', async (req, res) => {
+    const rawBody: Record<string, unknown> = { ...req.body };
+    if (req.body?.amountRupees !== undefined) {
+      rawBody.amountRupees = Number(req.body.amountRupees);
+    }
+    const parsed = expenseUpdateSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid expense update.' });
       return;
     }
-    patch.categoryId = cat.id;
-  }
-  if (parsed.data.amountRupees !== undefined) {
-    const amountPaise = rupeesToPaise(parsed.data.amountRupees);
-    if (amountPaise <= 0) {
-      res.status(400).json({ error: 'Amount must be at least ₹0.01.' });
+    const patch: Record<string, unknown> = {};
+    if (parsed.data.categoryId !== undefined) {
+      const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
+      if (!cat) {
+        res.status(404).json({ error: 'Selected category was not found.' });
+        return;
+      }
+      patch.categoryId = cat.id;
+    }
+    if (parsed.data.amountRupees !== undefined) {
+      const amountPaise = rupeesToPaise(parsed.data.amountRupees);
+      if (amountPaise <= 0) {
+        res.status(400).json({ error: 'Amount must be at least ₹0.01.' });
+        return;
+      }
+      patch.amountPaise = amountPaise;
+    }
+    if (parsed.data.date !== undefined) patch.date = parsed.data.date;
+    if (parsed.data.description !== undefined) patch.description = parsed.data.description;
+    if (parsed.data.paymentMethod !== undefined) patch.paymentMethod = parsed.data.paymentMethod;
+
+    const updated = await store.updateExpense(req.userId!, String(req.params.id), patch);
+    if (!updated) {
+      res.status(404).json({ error: 'Expense not found.' });
       return;
     }
-    patch.amountPaise = amountPaise;
-  }
-  if (parsed.data.date !== undefined) patch.date = parsed.data.date;
-  if (parsed.data.description !== undefined) patch.description = parsed.data.description;
-  if (parsed.data.paymentMethod !== undefined) patch.paymentMethod = parsed.data.paymentMethod;
+    const cat = await store.findCategoryById(req.userId!, updated.categoryId);
+    res.json({
+      expense: {
+        ...updated,
+        categoryName: cat?.name || 'Others',
+        categoryColor: cat?.color || '#64748B',
+      },
+    });
+  })
+);
 
-  const updated = await store.updateExpense(req.userId!, String(req.params.id), patch);
-  if (!updated) {
-    res.status(404).json({ error: 'Expense not found.' });
-    return;
-  }
-  const cat = await store.findCategoryById(req.userId!, updated.categoryId);
-  res.json({
-    expense: {
-      ...updated,
-      categoryName: cat?.name || 'Others',
-      categoryColor: cat?.color || '#64748B',
-    },
-  });
-});
-
-apiRouter.delete('/expenses/:id', async (req: AuthRequest, res: Response) => {
-  const deleted = await store.deleteExpense(req.userId!, String(req.params.id));
-  if (!deleted) {
-    res.status(404).json({ error: 'Expense not found.' });
-    return;
-  }
-  res.json({ ok: true });
-});
+apiRouter.delete(
+  '/expenses/:id',
+  wrapAsync('[SpendMate] DELETE /expenses/:id failed:', 'Could not delete expense.', async (req, res) => {
+    const deleted = await store.deleteExpense(req.userId!, String(req.params.id));
+    if (!deleted) {
+      res.status(404).json({ error: 'Expense not found.' });
+      return;
+    }
+    res.json({ ok: true });
+  })
+);
 
 // ---------- BUDGETS ----------
-apiRouter.get('/budgets', async (req: AuthRequest, res: Response) => {
-  const todayStr = resolveTodayStr(typeof req.query.today === 'string' ? req.query.today : undefined);
-  const selectedDate =
-    typeof req.query.date === 'string' && isValidDateStr(req.query.date)
-      ? req.query.date
-      : todayStr;
-  const selectedMonth =
-    typeof req.query.month === 'string' && isValidMonthStr(req.query.month)
-      ? req.query.month
-      : monthFromDate(selectedDate);
+apiRouter.get(
+  '/budgets',
+  wrapAsync('[SpendMate] GET /budgets failed:', 'Could not load budgets.', async (req, res) => {
+    const todayStr = resolveTodayStr(typeof req.query.today === 'string' ? req.query.today : undefined);
+    const selectedDate =
+      typeof req.query.date === 'string' && isValidDateStr(req.query.date)
+        ? req.query.date
+        : todayStr;
+    const selectedMonth =
+      typeof req.query.month === 'string' && isValidMonthStr(req.query.month)
+        ? req.query.month
+        : monthFromDate(selectedDate);
 
-  const [categories, budgets, expenses] = await Promise.all([
-    store.listCategories(req.userId!),
-    store.listBudgets(req.userId!),
-    store.listExpenses(req.userId!),
-  ]);
+    const [categories, budgets, expenses] = await Promise.all([
+      store.listCategories(req.userId!),
+      store.listBudgets(req.userId!),
+      store.listExpenses(req.userId!),
+    ]);
 
-  const summaries = computeCategoryBudgetSummaries(
-    categories,
-    budgets,
-    expenses,
-    selectedDate,
-    selectedMonth,
-    todayStr
-  );
-
-  const totalMonthlyBudgetPaise = summaries.reduce(
-    (sum, s) => sum + (s.monthlyLimitPaise || 0),
-    0
-  );
-  const totalMonthlySpentPaise = summaries.reduce((sum, s) => sum + s.monthSpentPaise, 0);
-
-  res.json({
-    date: selectedDate,
-    month: selectedMonth,
-    today: todayStr,
-    totalMonthlyBudgetPaise,
-    totalMonthlySpentPaise,
-    remainingMonthlyBudgetPaise:
-      totalMonthlyBudgetPaise > 0 ? totalMonthlyBudgetPaise - totalMonthlySpentPaise : null,
-    summaries,
-    alerts: summaries.filter((s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'),
-  });
-});
+    res.json(buildBudgetPayload(categories, budgets, expenses, selectedDate, selectedMonth, todayStr));
+  })
+);
 
 const budgetUpsertSchema = z.object({
   categoryId: z.string().trim().min(1),
@@ -497,173 +644,155 @@ const budgetUpsertSchema = z.object({
   monthlyLimitRupees: z.number().finite().min(0).max(100000000).nullable().optional(),
 });
 
-apiRouter.put('/budgets', async (req: AuthRequest, res: Response) => {
-  const parsed = budgetUpsertSchema.safeParse({
-    categoryId: req.body?.categoryId,
-    dailyLimitRupees:
-      req.body?.dailyLimitRupees === null || req.body?.dailyLimitRupees === '' || req.body?.dailyLimitRupees === undefined
-        ? null
-        : Number(req.body.dailyLimitRupees),
-    monthlyLimitRupees:
-      req.body?.monthlyLimitRupees === null || req.body?.monthlyLimitRupees === '' || req.body?.monthlyLimitRupees === undefined
-        ? null
-        : Number(req.body.monthlyLimitRupees),
-  });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid budget values.' });
-    return;
-  }
-  const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
-  if (!cat) {
-    res.status(404).json({ error: 'Category not found.' });
-    return;
-  }
-  const dailyLimitPaise =
-    parsed.data.dailyLimitRupees !== null && parsed.data.dailyLimitRupees !== undefined && parsed.data.dailyLimitRupees > 0
-      ? rupeesToPaise(parsed.data.dailyLimitRupees)
-      : null;
-  const monthlyLimitPaise =
-    parsed.data.monthlyLimitRupees !== null && parsed.data.monthlyLimitRupees !== undefined && parsed.data.monthlyLimitRupees > 0
-      ? rupeesToPaise(parsed.data.monthlyLimitRupees)
-      : null;
+apiRouter.put(
+  '/budgets',
+  wrapAsync('[SpendMate] PUT /budgets failed:', 'Could not save budget.', async (req, res) => {
+    const parsed = budgetUpsertSchema.safeParse({
+      categoryId: req.body?.categoryId,
+      dailyLimitRupees:
+        req.body?.dailyLimitRupees === null || req.body?.dailyLimitRupees === '' || req.body?.dailyLimitRupees === undefined
+          ? null
+          : Number(req.body.dailyLimitRupees),
+      monthlyLimitRupees:
+        req.body?.monthlyLimitRupees === null || req.body?.monthlyLimitRupees === '' || req.body?.monthlyLimitRupees === undefined
+          ? null
+          : Number(req.body.monthlyLimitRupees),
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid budget values.' });
+      return;
+    }
+    const cat = await store.findCategoryById(req.userId!, parsed.data.categoryId);
+    if (!cat) {
+      res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
+    const dailyLimitPaise =
+      parsed.data.dailyLimitRupees !== null && parsed.data.dailyLimitRupees !== undefined && parsed.data.dailyLimitRupees > 0
+        ? rupeesToPaise(parsed.data.dailyLimitRupees)
+        : null;
+    const monthlyLimitPaise =
+      parsed.data.monthlyLimitRupees !== null && parsed.data.monthlyLimitRupees !== undefined && parsed.data.monthlyLimitRupees > 0
+        ? rupeesToPaise(parsed.data.monthlyLimitRupees)
+        : null;
 
-  const budget = await store.upsertBudget(req.userId!, cat.id, dailyLimitPaise, monthlyLimitPaise);
-  res.json({ budget });
-});
+    const budget = await store.upsertBudget(req.userId!, cat.id, dailyLimitPaise, monthlyLimitPaise);
+    res.json({ budget });
+  })
+);
+
+// ---------- BOOTSTRAP (single-request initial load & refresh) ----------
+apiRouter.get(
+  '/bootstrap',
+  wrapAsync('[SpendMate] GET /bootstrap failed:', 'Could not load SpendMate data.', async (req, res) => {
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
+    }
+    const todayStr = resolveTodayStr(typeof req.query.today === 'string' ? req.query.today : undefined);
+    const selectedDate =
+      typeof req.query.date === 'string' && isValidDateStr(req.query.date)
+        ? req.query.date
+        : todayStr;
+    const selectedMonth =
+      typeof req.query.month === 'string' && isValidMonthStr(req.query.month)
+        ? req.query.month
+        : monthFromDate(selectedDate);
+
+    const [categories, budgets, expenses, groups] = await Promise.all([
+      store.listCategories(req.userId!),
+      store.listBudgets(req.userId!),
+      store.listExpenses(req.userId!),
+      store.listGroupsForUser(req.userId!, user.email),
+    ]);
+
+    const categoryMap = new Map(categories.map((c) => [c.id, c]));
+    const budgetPayload = buildBudgetPayload(
+      categories,
+      budgets,
+      expenses,
+      selectedDate,
+      selectedMonth,
+      todayStr
+    );
+    const dashboardPayload = await buildDashboardPayload(
+      user,
+      categories,
+      expenses,
+      groups,
+      budgetPayload.summaries,
+      selectedDate,
+      selectedMonth,
+      todayStr
+    );
+    const monthExpenses = expenses
+      .filter((e) => monthFromDate(e.date) === selectedMonth)
+      .map((e) => ({
+        ...e,
+        categoryName: categoryMap.get(e.categoryId)?.name || 'Others',
+        categoryColor: categoryMap.get(e.categoryId)?.color || '#64748B',
+      }));
+
+    res.json({
+      user: safeUser(user),
+      dashboard: dashboardPayload,
+      categories,
+      expenses: monthExpenses,
+      budgets: budgetPayload,
+    });
+  })
+);
 
 // ---------- DASHBOARD ----------
-apiRouter.get('/dashboard', async (req: AuthRequest, res: Response) => {
-  try {
-  const user = await store.findUserById(req.userId!);
-  if (!user) {
-    res.status(401).json({ error: 'Account not found.' });
-    return;
-  }
-  const todayStr = resolveTodayStr(typeof req.query.today === 'string' ? req.query.today : undefined);
-  const selectedDate =
-    typeof req.query.date === 'string' && isValidDateStr(req.query.date)
-      ? req.query.date
-      : todayStr;
-  const selectedMonth =
-    typeof req.query.month === 'string' && isValidMonthStr(req.query.month)
-      ? req.query.month
-      : monthFromDate(selectedDate);
-
-  const [categories, budgets, expenses, groups] = await Promise.all([
-    store.listCategories(req.userId!),
-    store.listBudgets(req.userId!),
-    store.listExpenses(req.userId!),
-    store.listGroupsForUser(req.userId!, user.email),
-  ]);
-
-  const categoryMap = new Map(categories.map((c) => [c.id, c]));
-  const dailySeries = computeDailyCumulativeSeries(expenses, selectedMonth, todayStr);
-  const snapshot = computeDailySnapshot(expenses, selectedDate, todayStr);
-  const budgetSummaries = computeCategoryBudgetSummaries(
-    categories,
-    budgets,
-    expenses,
-    selectedDate,
-    selectedMonth,
-    todayStr
-  );
-
-  const totalMonthlyBudgetPaise = budgetSummaries.reduce(
-    (sum, s) => sum + (s.monthlyLimitPaise || 0),
-    0
-  );
-
-  // Build last 6 months trend (excluding future expenses)
-  const monthlyTrendMap = new Map<string, number>();
-  const [yNow, mNow] = selectedMonth.split('-').map(Number);
-  const trendMonths: string[] = [];
-  for (let i = 5; i >= 0; i -= 1) {
-    const dt = new Date(Date.UTC(yNow, mNow - 1 - i, 1));
-    const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
-    trendMonths.push(key);
-    monthlyTrendMap.set(key, 0);
-  }
-  for (const exp of expenses) {
-    if (isFutureDate(exp.date, todayStr)) continue;
-    const mKey = monthFromDate(exp.date);
-    if (monthlyTrendMap.has(mKey)) {
-      monthlyTrendMap.set(mKey, (monthlyTrendMap.get(mKey) || 0) + exp.amountPaise);
+apiRouter.get(
+  '/dashboard',
+  wrapAsync('[SpendMate] GET /dashboard failed:', 'Could not load dashboard.', async (req, res) => {
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
     }
-  }
+    const todayStr = resolveTodayStr(typeof req.query.today === 'string' ? req.query.today : undefined);
+    const selectedDate =
+      typeof req.query.date === 'string' && isValidDateStr(req.query.date)
+        ? req.query.date
+        : todayStr;
+    const selectedMonth =
+      typeof req.query.month === 'string' && isValidMonthStr(req.query.month)
+        ? req.query.month
+        : monthFromDate(selectedDate);
 
-  // Group outstanding balances across user's groups
-  let groupTotalOwedByYouPaise = 0;
-  let groupTotalReceivablePaise = 0;
-  let groupPendingVerificationCount = 0;
-  const groupSnapshots = await Promise.all(
-    groups.map(async (g) => {
-      const data = await store.listGroupData(g.id);
-      const summary = computeGroupSummary(data.members, data.expenses, data.splits, data.payments);
-      const myMember = data.members.find(
-        (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === user.email.toLowerCase())
-      );
-      const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
-      if (myBalance) {
-        groupTotalOwedByYouPaise += myBalance.totalOwedPaise;
-        groupTotalReceivablePaise += myBalance.totalReceivablePaise;
-      }
-      groupPendingVerificationCount += data.payments.filter(
-        (p) => p.status === 'pending_verification'
-      ).length;
-      return {
-        id: g.id,
-        name: g.name,
-        memberCount: data.members.length,
-        totalOutstandingPaise: summary.totalOutstandingPaise,
-        myNetBalancePaise: myBalance?.netBalancePaise || 0,
-      };
-    })
-  );
+    const [categories, budgets, expenses, groups] = await Promise.all([
+      store.listCategories(req.userId!),
+      store.listBudgets(req.userId!),
+      store.listExpenses(req.userId!),
+      store.listGroupsForUser(req.userId!, user.email),
+    ]);
 
-  const recentTransactions = expenses.slice(0, 8).map((e) => ({
-    ...e,
-    categoryName: categoryMap.get(e.categoryId)?.name || 'Others',
-    categoryColor: categoryMap.get(e.categoryId)?.color || '#64748B',
-    isFuture: isFutureDate(e.date, todayStr),
-  }));
+    const budgetSummaries = computeCategoryBudgetSummaries(
+      categories,
+      budgets,
+      expenses,
+      selectedDate,
+      selectedMonth,
+      todayStr
+    );
 
-  res.json({
-    today: todayStr,
-    selectedDate,
-    selectedMonth,
-    snapshot,
-    monthlyTotalPaise: dailySeries.monthlyTotalPaise,
-    futureExcludedCount: dailySeries.futureExcludedCount,
-    futureExcludedPaise: dailySeries.futureExcludedPaise,
-    totalMonthlyBudgetPaise,
-    remainingMonthlyBudgetPaise:
-      totalMonthlyBudgetPaise > 0
-        ? totalMonthlyBudgetPaise - dailySeries.monthlyTotalPaise
-        : null,
-    dailySeries: dailySeries.rows,
-    monthlyTrend: trendMonths.map((month) => ({
-      month,
-      totalPaise: monthlyTrendMap.get(month) || 0,
-    })),
-    categoryBreakdown: budgetSummaries
-      .filter((s) => s.monthSpentPaise > 0)
-      .sort((a, b) => b.monthSpentPaise - a.monthSpentPaise),
-    overspendingAlerts: budgetSummaries.filter(
-      (s) => s.dailyStatus === 'over' || s.monthlyStatus === 'over'
-    ),
-    recentTransactions,
-    groupOverview: {
-      groupCount: groups.length,
-      owedByYouPaise: groupTotalOwedByYouPaise,
-      receivablePaise: groupTotalReceivablePaise,
-      pendingVerificationCount: groupPendingVerificationCount,
-      groups: groupSnapshots,
-    },
-  });
-  } catch (err) {
-    sendServerError(res, '[SpendMate] GET /dashboard failed:', err, 'Could not load dashboard.');
-  }
-});
+    const payload = await buildDashboardPayload(
+      user,
+      categories,
+      expenses,
+      groups,
+      budgetSummaries,
+      selectedDate,
+      selectedMonth,
+      todayStr
+    );
+
+    res.json(payload);
+  })
+);
 
 // ---------- GROUPS ----------
 apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
@@ -698,8 +827,7 @@ apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
     );
     res.json({ groups: enriched });
   } catch (err) {
-    console.error('[SpendMate] GET /groups failed:', (err as Error).message);
-    res.status(500).json({ error: 'Could not load groups.' });
+    sendServerError(res, '[SpendMate] GET /groups failed:', err, 'Could not load groups.');
   }
 });
 
@@ -708,50 +836,56 @@ const createGroupSchema = z.object({
   description: z.string().trim().max(200).default(''),
 });
 
-apiRouter.post('/groups', async (req: AuthRequest, res: Response) => {
-  const user = await store.findUserById(req.userId!);
-  if (!user) {
-    res.status(401).json({ error: 'Account not found.' });
-    return;
-  }
-  const parsed = createGroupSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group details.' });
-    return;
-  }
-  const result = await store.createGroup(user, parsed.data.name, parsed.data.description);
-  res.status(201).json(result);
-});
+apiRouter.post(
+  '/groups',
+  wrapAsync('[SpendMate] POST /groups failed:', 'Could not create group.', async (req, res) => {
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
+    }
+    const parsed = createGroupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group details.' });
+      return;
+    }
+    const result = await store.createGroup(user, parsed.data.name, parsed.data.description);
+    res.status(201).json(result);
+  })
+);
 
-apiRouter.post('/groups/join', async (req: AuthRequest, res: Response) => {
-  const user = await store.findUserById(req.userId!);
-  if (!user) {
-    res.status(401).json({ error: 'Account not found.' });
-    return;
-  }
-  const code = typeof req.body?.inviteCode === 'string' ? req.body.inviteCode.trim().toUpperCase() : '';
-  if (!code || code.length < 4) {
-    res.status(400).json({ error: 'Enter a valid invite code.' });
-    return;
-  }
-  const group = await store.findGroupByInviteCode(code);
-  if (!group) {
-    res.status(404).json({ error: 'No group found with that invite code.' });
-    return;
-  }
-  const existing = await store.getGroupMemberForUser(group.id, user.id, user.email);
-  if (existing) {
-    res.json({ group, member: existing, alreadyMember: true });
-    return;
-  }
-  const member = await store.addGroupMember(group.id, {
-    name: user.name,
-    email: user.email,
-    userId: user.id,
-    role: 'member',
-  });
-  res.status(201).json({ group, member, alreadyMember: false });
-});
+apiRouter.post(
+  '/groups/join',
+  wrapAsync('[SpendMate] POST /groups/join failed:', 'Could not join group.', async (req, res) => {
+    const user = await store.findUserById(req.userId!);
+    if (!user) {
+      res.status(401).json({ error: 'Account not found.' });
+      return;
+    }
+    const code = typeof req.body?.inviteCode === 'string' ? req.body.inviteCode.trim().toUpperCase() : '';
+    if (!code || code.length < 4) {
+      res.status(400).json({ error: 'Enter a valid invite code.' });
+      return;
+    }
+    const group = await store.findGroupByInviteCode(code);
+    if (!group) {
+      res.status(404).json({ error: 'No group found with that invite code.' });
+      return;
+    }
+    const existing = await store.getGroupMemberForUser(group.id, user.id, user.email);
+    if (existing) {
+      res.json({ group, member: existing, alreadyMember: true });
+      return;
+    }
+    const member = await store.addGroupMember(group.id, {
+      name: user.name,
+      email: user.email,
+      userId: user.id,
+      role: 'member',
+    });
+    res.status(201).json({ group, member, alreadyMember: false });
+  })
+);
 
 async function requireGroupMember(req: AuthRequest, res: Response, groupId: string) {
   const user = await store.findUserById(req.userId!);
@@ -824,8 +958,7 @@ apiRouter.get('/groups/:groupId', async (req: AuthRequest, res: Response) => {
       })),
     });
   } catch (err) {
-    console.error('[SpendMate] GET /groups/:groupId failed:', (err as Error).message);
-    res.status(500).json({ error: 'Could not load group details.' });
+    sendServerError(res, '[SpendMate] GET /groups/:groupId failed:', err, 'Could not load group details.');
   }
 });
 
@@ -834,29 +967,32 @@ const addMemberSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.').or(z.literal('')).default(''),
 });
 
-apiRouter.post('/groups/:groupId/members', async (req: AuthRequest, res: Response) => {
-  const ctx = await requireGroupMember(req, res, String(req.params.groupId));
-  if (!ctx) return;
-  const parsed = addMemberSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid member details.' });
-    return;
-  }
-  const existingMembers = await store.listGroupMembers(ctx.group.id);
-  const emailLower = parsed.data.email.toLowerCase();
-  if (
-    emailLower &&
-    existingMembers.some((m) => m.email && m.email.toLowerCase() === emailLower)
-  ) {
-    res.status(409).json({ error: 'A member with this email is already in the group.' });
-    return;
-  }
-  const member = await store.addGroupMember(ctx.group.id, {
-    name: parsed.data.name,
-    email: parsed.data.email,
-  });
-  res.status(201).json({ member });
-});
+apiRouter.post(
+  '/groups/:groupId/members',
+  wrapAsync('[SpendMate] POST /groups/:groupId/members failed:', 'Could not add group member.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
+    const parsed = addMemberSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid member details.' });
+      return;
+    }
+    const existingMembers = await store.listGroupMembers(ctx.group.id);
+    const emailLower = parsed.data.email.toLowerCase();
+    if (
+      emailLower &&
+      existingMembers.some((m) => m.email && m.email.toLowerCase() === emailLower)
+    ) {
+      res.status(409).json({ error: 'A member with this email is already in the group.' });
+      return;
+    }
+    const member = await store.addGroupMember(ctx.group.id, {
+      name: parsed.data.name,
+      email: parsed.data.email,
+    });
+    res.status(201).json({ member });
+  })
+);
 
 const createGroupExpenseSchema = z.object({
   title: z.string().trim().min(2, 'Title is required.').max(100),
@@ -876,84 +1012,87 @@ const createGroupExpenseSchema = z.object({
     .optional(),
 });
 
-apiRouter.post('/groups/:groupId/expenses', async (req: AuthRequest, res: Response) => {
-  const ctx = await requireGroupMember(req, res, String(req.params.groupId));
-  if (!ctx) return;
-  const parsed = createGroupExpenseSchema.safeParse({
-    ...req.body,
-    amountRupees: Number(req.body?.amountRupees),
-    customShares: Array.isArray(req.body?.customShares)
-      ? req.body.customShares.map((s: any) => ({
-          memberId: s?.memberId,
-          amountRupees: Number(s?.amountRupees),
-        }))
-      : undefined,
-  });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group expense.' });
-    return;
-  }
-
-  const members = await store.listGroupMembers(ctx.group.id);
-  const validMemberIds = new Set(members.map((m) => m.id));
-  if (!validMemberIds.has(parsed.data.paidByMemberId)) {
-    res.status(400).json({ error: 'Selected payer is not a member of this group.' });
-    return;
-  }
-
-  const uniqueParticipants = Array.from(new Set(parsed.data.participantMemberIds));
-  for (const id of uniqueParticipants) {
-    if (!validMemberIds.has(id)) {
-      res.status(400).json({ error: 'Every split participant must belong to this group.' });
+apiRouter.post(
+  '/groups/:groupId/expenses',
+  wrapAsync('[SpendMate] POST /groups/:groupId/expenses failed:', 'Could not add shared bill.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
+    const parsed = createGroupExpenseSchema.safeParse({
+      ...req.body,
+      amountRupees: Number(req.body?.amountRupees),
+      customShares: Array.isArray(req.body?.customShares)
+        ? req.body.customShares.map((s: any) => ({
+            memberId: s?.memberId,
+            amountRupees: Number(s?.amountRupees),
+          }))
+        : undefined,
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group expense.' });
       return;
     }
-  }
 
-  const totalPaise = rupeesToPaise(parsed.data.amountRupees);
-  let splitsInput: Array<{ memberId: string; sharePaise: number }>;
-
-  if (parsed.data.splitType === 'equal') {
-    const shares = splitEqualPaise(totalPaise, uniqueParticipants.length);
-    splitsInput = uniqueParticipants.map((memberId, idx) => ({
-      memberId,
-      sharePaise: shares[idx],
-    }));
-  } else {
-    if (!parsed.data.customShares || parsed.data.customShares.length === 0) {
-      res.status(400).json({ error: 'Enter custom share amounts for each participant.' });
+    const members = await store.listGroupMembers(ctx.group.id);
+    const validMemberIds = new Set(members.map((m) => m.id));
+    if (!validMemberIds.has(parsed.data.paidByMemberId)) {
+      res.status(400).json({ error: 'Selected payer is not a member of this group.' });
       return;
     }
-    splitsInput = parsed.data.customShares
-      .filter((s) => validMemberIds.has(s.memberId))
-      .map((s) => ({
-        memberId: s.memberId,
-        sharePaise: rupeesToPaise(s.amountRupees),
+
+    const uniqueParticipants = Array.from(new Set(parsed.data.participantMemberIds));
+    for (const id of uniqueParticipants) {
+      if (!validMemberIds.has(id)) {
+        res.status(400).json({ error: 'Every split participant must belong to this group.' });
+        return;
+      }
+    }
+
+    const totalPaise = rupeesToPaise(parsed.data.amountRupees);
+    let splitsInput: Array<{ memberId: string; sharePaise: number }>;
+
+    if (parsed.data.splitType === 'equal') {
+      const shares = splitEqualPaise(totalPaise, uniqueParticipants.length);
+      splitsInput = uniqueParticipants.map((memberId, idx) => ({
+        memberId,
+        sharePaise: shares[idx],
       }));
-    const sum = splitsInput.reduce((acc, s) => acc + s.sharePaise, 0);
-    if (sum !== totalPaise) {
-      res.status(400).json({
-        error: `Custom shares (₹${paiseToRupees(sum).toFixed(2)}) must equal the total bill (₹${paiseToRupees(totalPaise).toFixed(2)}).`,
-      });
-      return;
+    } else {
+      if (!parsed.data.customShares || parsed.data.customShares.length === 0) {
+        res.status(400).json({ error: 'Enter custom share amounts for each participant.' });
+        return;
+      }
+      splitsInput = parsed.data.customShares
+        .filter((s) => validMemberIds.has(s.memberId))
+        .map((s) => ({
+          memberId: s.memberId,
+          sharePaise: rupeesToPaise(s.amountRupees),
+        }));
+      const sum = splitsInput.reduce((acc, s) => acc + s.sharePaise, 0);
+      if (sum !== totalPaise) {
+        res.status(400).json({
+          error: `Custom shares (₹${paiseToRupees(sum).toFixed(2)}) must equal the total bill (₹${paiseToRupees(totalPaise).toFixed(2)}).`,
+        });
+        return;
+      }
     }
-  }
 
-  const result = await store.createGroupExpenseWithSplits(
-    {
-      groupId: ctx.group.id,
-      paidByMemberId: parsed.data.paidByMemberId,
-      createdByUserId: ctx.user.id,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      amountPaise: totalPaise,
-      date: parsed.data.date,
-      splitType: parsed.data.splitType,
-    },
-    splitsInput
-  );
+    const result = await store.createGroupExpenseWithSplits(
+      {
+        groupId: ctx.group.id,
+        paidByMemberId: parsed.data.paidByMemberId,
+        createdByUserId: ctx.user.id,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        amountPaise: totalPaise,
+        date: parsed.data.date,
+        splitType: parsed.data.splitType,
+      },
+      splitsInput
+    );
 
-  res.status(201).json(result);
-});
+    res.status(201).json(result);
+  })
+);
 
 apiRouter.put('/groups/:groupId/expenses/:expenseId', async (req: AuthRequest, res: Response) => {
   try {
@@ -1085,8 +1224,7 @@ apiRouter.put('/groups/:groupId/expenses/:expenseId', async (req: AuthRequest, r
 
     res.json(result);
   } catch (err) {
-    console.error('[SpendMate] PUT /groups/:groupId/expenses/:expenseId failed:', (err as Error).message);
-    res.status(500).json({ error: 'Could not update shared bill.' });
+    sendServerError(res, '[SpendMate] PUT /groups/:groupId/expenses/:expenseId failed:', err, 'Could not update shared bill.');
   }
 });
 
@@ -1101,161 +1239,169 @@ const recordPaymentSchema = z.object({
   idempotencyKey: z.string().trim().min(8, 'Missing idempotency key.').max(120),
 });
 
-apiRouter.post('/groups/:groupId/payments', async (req: AuthRequest, res: Response) => {
-  const ctx = await requireGroupMember(req, res, String(req.params.groupId));
-  if (!ctx) return;
+apiRouter.post(
+  '/groups/:groupId/payments',
+  wrapAsync('[SpendMate] POST /groups/:groupId/payments failed:', 'Could not record payment.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
 
-  const parsed = recordPaymentSchema.safeParse({
-    ...req.body,
-    amountRupees: Number(req.body?.amountRupees),
-  });
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid payment request.' });
-    return;
-  }
-
-  // Prevent duplicate payment submissions using idempotencyKey
-  const duplicate = await store.findPaymentByIdempotencyKey(parsed.data.idempotencyKey);
-  if (duplicate) {
-    res.status(409).json({ error: 'This payment was already submitted. Duplicate prevented.' });
-    return;
-  }
-
-  const split = await store.findSplitById(ctx.group.id, parsed.data.splitId);
-  if (!split) {
-    res.status(404).json({ error: 'Expense share not found.' });
-    return;
-  }
-
-  const groupExpense = await store.findGroupExpenseById(ctx.group.id, split.groupExpenseId);
-  if (!groupExpense) {
-    res.status(404).json({ error: 'Associated group expense not found.' });
-    return;
-  }
-
-  if (split.memberId === groupExpense.paidByMemberId) {
-    res.status(400).json({ error: 'The payer’s own share is already settled.' });
-    return;
-  }
-
-  const amountPaise = rupeesToPaise(parsed.data.amountRupees);
-  const remainingPaise = Math.max(0, split.sharePaise - split.verifiedPaidPaise);
-  if (remainingPaise <= 0) {
-    res.status(400).json({ error: 'This share is already fully paid and verified.' });
-    return;
-  }
-  if (amountPaise > remainingPaise) {
-    res.status(400).json({
-      error: `Payment exceeds the remaining balance of ₹${paiseToRupees(remainingPaise).toFixed(2)}.`,
+    const parsed = recordPaymentSchema.safeParse({
+      ...req.body,
+      amountRupees: Number(req.body?.amountRupees),
     });
-    return;
-  }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid payment request.' });
+      return;
+    }
 
-  // Only the payer (or group admin) may directly record a verified payment AND must confirm receipt.
-  const canVerify =
-    ctx.member.id === groupExpense.paidByMemberId || ctx.member.role === 'admin';
-  const wantsVerified = parsed.data.mode === 'verified';
+    // Prevent duplicate payment submissions using idempotencyKey
+    const duplicate = await store.findPaymentByIdempotencyKey(parsed.data.idempotencyKey);
+    if (duplicate) {
+      res.status(409).json({ error: 'This payment was already submitted. Duplicate prevented.' });
+      return;
+    }
 
-  if (wantsVerified && !canVerify) {
-    res.status(403).json({
-      error: 'Only the person who paid the bill or a group admin can mark a payment as verified. Submit it as pending verification instead.',
+    const split = await store.findSplitById(ctx.group.id, parsed.data.splitId);
+    if (!split) {
+      res.status(404).json({ error: 'Expense share not found.' });
+      return;
+    }
+
+    const groupExpense = await store.findGroupExpenseById(ctx.group.id, split.groupExpenseId);
+    if (!groupExpense) {
+      res.status(404).json({ error: 'Associated group expense not found.' });
+      return;
+    }
+
+    if (split.memberId === groupExpense.paidByMemberId) {
+      res.status(400).json({ error: 'The payer’s own share is already settled.' });
+      return;
+    }
+
+    const amountPaise = rupeesToPaise(parsed.data.amountRupees);
+    const remainingPaise = Math.max(0, split.sharePaise - split.verifiedPaidPaise);
+    if (remainingPaise <= 0) {
+      res.status(400).json({ error: 'This share is already fully paid and verified.' });
+      return;
+    }
+    if (amountPaise > remainingPaise) {
+      res.status(400).json({
+        error: `Payment exceeds the remaining balance of ₹${paiseToRupees(remainingPaise).toFixed(2)}.`,
+      });
+      return;
+    }
+
+    // Only the payer (or group admin) may directly record a verified payment AND must confirm receipt.
+    const canVerify =
+      ctx.member.id === groupExpense.paidByMemberId || ctx.member.role === 'admin';
+    const wantsVerified = parsed.data.mode === 'verified';
+
+    if (wantsVerified && !canVerify) {
+      res.status(403).json({
+        error: 'Only the person who paid the bill or a group admin can mark a payment as verified. Submit it as pending verification instead.',
+      });
+      return;
+    }
+    if (wantsVerified && !parsed.data.confirmationAcknowledged) {
+      res.status(400).json({
+        error: 'Please confirm that the payment was actually received before verifying it.',
+      });
+      return;
+    }
+    if (!wantsVerified && parsed.data.method !== 'Cash' && !parsed.data.referenceId.trim()) {
+      res.status(400).json({
+        error: 'Enter the transaction reference / UTR number for non-cash payment claims.',
+      });
+      return;
+    }
+
+    const payment = await store.createPayment({
+      groupId: ctx.group.id,
+      groupExpenseId: groupExpense.id,
+      splitId: split.id,
+      fromMemberId: split.memberId,
+      toMemberId: groupExpense.paidByMemberId,
+      amountPaise,
+      method: parsed.data.method,
+      referenceId: parsed.data.referenceId.trim(),
+      note: parsed.data.note.trim(),
+      status: wantsVerified ? 'verified' : 'pending_verification',
+      idempotencyKey: parsed.data.idempotencyKey,
+      recordedByUserId: ctx.user.id,
+      verifiedByUserId: wantsVerified ? ctx.user.id : null,
+      verifiedAt: wantsVerified ? new Date().toISOString() : null,
     });
-    return;
-  }
-  if (wantsVerified && !parsed.data.confirmationAcknowledged) {
-    res.status(400).json({
-      error: 'Please confirm that the payment was actually received before verifying it.',
-    });
-    return;
-  }
-  if (!wantsVerified && parsed.data.method !== 'Cash' && !parsed.data.referenceId.trim()) {
-    res.status(400).json({
-      error: 'Enter the transaction reference / UTR number for non-cash payment claims.',
-    });
-    return;
-  }
 
-  const payment = await store.createPayment({
-    groupId: ctx.group.id,
-    groupExpenseId: groupExpense.id,
-    splitId: split.id,
-    fromMemberId: split.memberId,
-    toMemberId: groupExpense.paidByMemberId,
-    amountPaise,
-    method: parsed.data.method,
-    referenceId: parsed.data.referenceId.trim(),
-    note: parsed.data.note.trim(),
-    status: wantsVerified ? 'verified' : 'pending_verification',
-    idempotencyKey: parsed.data.idempotencyKey,
-    recordedByUserId: ctx.user.id,
-    verifiedByUserId: wantsVerified ? ctx.user.id : null,
-    verifiedAt: wantsVerified ? new Date().toISOString() : null,
-  });
-
-  res.status(201).json({ payment });
-});
+    res.status(201).json({ payment });
+  })
+);
 
 const verifyPaymentSchema = z.object({
   action: z.enum(['verify', 'reject']),
   confirmationAcknowledged: z.boolean().optional(),
 });
 
-apiRouter.post('/groups/:groupId/payments/:paymentId/review', async (req: AuthRequest, res: Response) => {
-  const ctx = await requireGroupMember(req, res, String(req.params.groupId));
-  if (!ctx) return;
+apiRouter.post(
+  '/groups/:groupId/payments/:paymentId/review',
+  wrapAsync('[SpendMate] POST /groups/:groupId/payments/:paymentId/review failed:', 'Could not review payment.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
 
-  const parsed = verifyPaymentSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid review action.' });
-    return;
-  }
-
-  const payment = await store.findPaymentById(ctx.group.id, String(req.params.paymentId));
-  if (!payment) {
-    res.status(404).json({ error: 'Payment record not found.' });
-    return;
-  }
-  if (payment.status !== 'pending_verification') {
-    res.status(409).json({ error: 'This payment has already been reviewed.' });
-    return;
-  }
-
-  const canVerify = ctx.member.id === payment.toMemberId || ctx.member.role === 'admin';
-  if (!canVerify) {
-    res.status(403).json({
-      error: 'Only the recipient or a group admin can verify or reject this payment.',
-    });
-    return;
-  }
-
-  if (parsed.data.action === 'verify') {
-    if (!parsed.data.confirmationAcknowledged) {
-      res.status(400).json({ error: 'Confirm receipt before marking this payment verified.' });
+    const parsed = verifyPaymentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid review action.' });
       return;
     }
-    const split = await store.findSplitById(ctx.group.id, payment.splitId);
-    if (split) {
-      const remaining = Math.max(0, split.sharePaise - split.verifiedPaidPaise);
-      if (payment.amountPaise > remaining) {
-        res.status(409).json({
-          error: 'Verifying this payment would exceed the remaining owed balance.',
-        });
+
+    const payment = await store.findPaymentById(ctx.group.id, String(req.params.paymentId));
+    if (!payment) {
+      res.status(404).json({ error: 'Payment record not found.' });
+      return;
+    }
+    if (payment.status !== 'pending_verification') {
+      res.status(409).json({ error: 'This payment has already been reviewed.' });
+      return;
+    }
+
+    const canVerify = ctx.member.id === payment.toMemberId || ctx.member.role === 'admin';
+    if (!canVerify) {
+      res.status(403).json({
+        error: 'Only the recipient or a group admin can verify or reject this payment.',
+      });
+      return;
+    }
+
+    if (parsed.data.action === 'verify') {
+      if (!parsed.data.confirmationAcknowledged) {
+        res.status(400).json({ error: 'Confirm receipt before marking this payment verified.' });
         return;
       }
+      const split = await store.findSplitById(ctx.group.id, payment.splitId);
+      if (split) {
+        const remaining = Math.max(0, split.sharePaise - split.verifiedPaidPaise);
+        if (payment.amountPaise > remaining) {
+          res.status(409).json({
+            error: 'Verifying this payment would exceed the remaining owed balance.',
+          });
+          return;
+        }
+      }
     }
-  }
 
-  const result = await store.updatePaymentStatus(
-    ctx.group.id,
-    payment.id,
-    parsed.data.action === 'verify' ? 'verified' : 'rejected',
-    ctx.user.id
-  );
-  res.json(result);
-});
+    const result = await store.updatePaymentStatus(
+      ctx.group.id,
+      payment.id,
+      parsed.data.action === 'verify' ? 'verified' : 'rejected',
+      ctx.user.id
+    );
+    res.json(result);
+  })
+);
 
 // ---------- REPORTS & CSV EXPORT ----------
-apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
+apiRouter.get(
+  '/reports',
+  wrapAsync('[SpendMate] GET /reports failed:', 'Could not load report.', async (req, res) => {
   const user = await store.findUserById(req.userId!);
   if (!user) {
     res.status(401).json({ error: 'Account not found.' });
@@ -1645,4 +1791,5 @@ apiRouter.get('/reports', async (req: AuthRequest, res: Response) => {
     totalPaise: cumulative,
     rows,
   });
-});
+  })
+);
