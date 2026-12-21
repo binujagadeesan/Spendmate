@@ -2,19 +2,16 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Eye,
-  ImagePlus,
   LogOut,
   RefreshCw,
   Search,
   Shield,
-  Sparkles,
   Trash2,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { formatInr } from '../utils/format.ts';
-import { resolveCategoryVisual } from '../utils/categoryVisuals.ts';
 
 interface AdminStats {
   userCount: number;
@@ -31,13 +28,6 @@ interface AdminUserRow {
   createdAt: string;
   expenseCount: number;
   totalSpendPaise: number;
-}
-
-interface AdminCategoryRow {
-  name: string;
-  color: string;
-  icon: string;
-  count: number;
 }
 
 interface AdminUserDetail {
@@ -70,24 +60,15 @@ interface AdminUserDetail {
   }>;
 }
 
-const QUICK_EMOJIS = ['🍽️', '☕', '🥤', '🚗', '🛍️', '🎬', '🏠', '⚡', '🩺', '💳', '🏋️', '🏨', '🍺', '🎂', '⛽', '✈️', '📱', '🎁', '💰', '📦'];
-
 export function AdminView() {
   const [authenticated, setAuthenticated] = useState(false);
   const [checking, setChecking] = useState(true);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
-  const [categories, setCategories] = useState<AdminCategoryRow[]>([]);
-  const [catDrafts, setCatDrafts] = useState<Record<string, string>>({});
-  const [newCatName, setNewCatName] = useState('');
-  const [newCatEmoji, setNewCatEmoji] = useState('');
-  const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
-  const [savingCat, setSavingCat] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -111,11 +92,6 @@ export function AdminView() {
       setAuthenticated(true);
       setStats(data.stats);
       setUsers(Array.isArray(data.users) ? data.users : []);
-      const cats: AdminCategoryRow[] = Array.isArray(data.categories) ? data.categories : [];
-      setCategories(cats);
-      const drafts: Record<string, string> = {};
-      for (const c of cats) drafts[c.name] = c.icon || '';
-      setCatDrafts(drafts);
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -158,56 +134,6 @@ export function AdminView() {
     setAuthenticated(false);
     setStats(null);
     setUsers([]);
-  }
-
-  function handleSuggestEmoji(label: string) {
-    const cleaned = label.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
-    if (!cleaned) return;
-    const visual = resolveCategoryVisual(cleaned, '#059669');
-    if (visual?.emoji) {
-      setNewCatEmoji(visual.emoji);
-      setNotice(`Suggested ${visual.emoji} for "${cleaned}". Click Apply emoji to save.`);
-    }
-  }
-
-  function handleImageUpload(file: File | null) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setUploadedPreview(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-    const seed = newCatName.trim() || file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
-    handleSuggestEmoji(seed);
-  }
-
-  async function handleSaveEmoji(categoryName: string, icon: string) {
-    setSavingCat(categoryName);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch('/api/admin/categories/emoji', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: categoryName.trim(), icon: icon.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.error || 'Could not update category emoji.');
-        return;
-      }
-      setNotice(`Updated "${categoryName}" emoji across ${data.matched ?? 0} user record(s).`);
-      setNewCatName('');
-      setNewCatEmoji('');
-      await loadOverview();
-    } catch {
-      setError('Network error while saving emoji.');
-    } finally {
-      setSavingCat(null);
-    }
   }
 
   async function handleViewUser(userId: string) {
@@ -397,11 +323,6 @@ export function AdminView() {
             {error}
           </div>
         )}
-        {notice && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            {notice}
-          </div>
-        )}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-2xl border p-4">
@@ -527,157 +448,6 @@ export function AdminView() {
               </tbody>
             </table>
           </div>
-        </div>
-        <div className="bg-white rounded-2xl border overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200/70 space-y-3">
-            <div>
-              <h2 className="font-display text-base font-semibold">
-                Category emojis ({categories.length})
-              </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Assign or update emojis for budget & expense categories across all users.
-              </p>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (newCatName.trim()) handleSaveEmoji(newCatName, newCatEmoji);
-              }}
-              className="flex flex-col sm:flex-row gap-2"
-            >
-              <input
-                type="text"
-                value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                placeholder="Category name (e.g. Food)"
-                className="flex-1 h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm"
-              />
-              <input
-                type="text"
-                value={newCatEmoji}
-                onChange={(e) => setNewCatEmoji(e.target.value)}
-                placeholder="Emoji (e.g. 🍽️)"
-                className="w-full sm:w-32 h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-center"
-              />
-              <button
-                type="button"
-                onClick={() => handleSuggestEmoji(newCatName)}
-                disabled={!newCatName.trim()}
-                className="h-10 px-3 rounded-xl border border-emerald-300 bg-white text-emerald-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 hover:bg-emerald-50 whitespace-nowrap"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>AI Suggest</span>
-              </button>
-              <label className="h-10 px-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50 whitespace-nowrap">
-                <ImagePlus className="h-3.5 w-3.5" />
-                <span>Upload image</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    handleImageUpload(f);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={!newCatName.trim() || savingCat === newCatName}
-                className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
-              >
-                Apply emoji
-              </button>
-            </form>
-            {uploadedPreview && (
-              <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-white w-fit">
-                <img
-                  src={uploadedPreview}
-                  alt="Uploaded preview"
-                  className="h-10 w-10 rounded-lg object-cover border border-slate-200"
-                />
-                <div className="text-xs">
-                  <p className="font-medium text-slate-800">
-                    Converted to emoji: <span className="text-base ml-1">{newCatEmoji || '—'}</span>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setUploadedPreview(null)}
-                    className="text-slate-500 hover:text-slate-800 underline"
-                  >
-                    Clear preview
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setNewCatEmoji(emoji)}
-                  className="h-8 w-8 rounded-lg border border-slate-200 bg-white text-base hover:bg-emerald-50 flex items-center justify-center"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {categories.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-slate-500">
-              No categories in MongoDB yet. Categories appear once users sign up.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs font-semibold">
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3">Users</th>
-                    <th className="px-4 py-3">Emoji / icon</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200/60">
-                  {categories.map((c) => (
-                    <tr key={c.name}>
-                      <td className="px-4 py-3 font-medium whitespace-nowrap">
-                        <span
-                          className="inline-block h-2.5 w-2.5 rounded-full mr-2"
-                          style={{ backgroundColor: c.color }}
-                        />
-                        {c.name}
-                      </td>
-                      <td className="px-4 py-3 font-mono">{c.count}</td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="text"
-                          value={catDrafts[c.name] ?? ''}
-                          onChange={(e) =>
-                            setCatDrafts((prev) => ({ ...prev, [c.name]: e.target.value }))
-                          }
-                          placeholder="e.g. 🍔"
-                          className="h-9 w-28 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-center"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={savingCat === c.name}
-                          onClick={() => handleSaveEmoji(c.name, catDrafts[c.name] ?? '')}
-                          className="h-8 px-3 rounded-lg theme-btn text-xs font-semibold disabled:opacity-60"
-                        >
-                          {savingCat === c.name ? 'Saving...' : 'Save'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
       </main>
 
