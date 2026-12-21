@@ -62,6 +62,27 @@ export interface CategoryBudgetSummary {
   warningMessage: string | null;
 }
 
+export const DEFAULT_GROUP_CATEGORIES: string[] = [
+  'General',
+  'Trip',
+  'Food & Dining',
+  'Roommates',
+  'Event',
+  'Office',
+  'Shopping',
+];
+
+export const GROUP_COLORS: string[] = [
+  '#059669', // emerald
+  '#2563EB', // blue
+  '#7C3AED', // violet
+  '#EA580C', // orange
+  '#E11D48', // rose
+  '#0D9488', // teal
+  '#CA8A04', // amber
+  '#4F46E5', // indigo
+];
+
 export interface DashboardData {
   today: string;
   selectedDate: string;
@@ -92,9 +113,14 @@ export interface DashboardData {
     groups: Array<{
       id: string;
       name: string;
+      category: string;
+      color: string;
       memberCount: number;
+      expenseCount: number;
       totalOutstandingPaise: number;
+      totalPendingVerificationPaise: number;
       myNetBalancePaise: number;
+      isSettled: boolean;
     }>;
   };
 }
@@ -122,6 +148,8 @@ export interface GroupListItem {
   id: string;
   name: string;
   description: string;
+  category: string;
+  color: string;
   createdBy: string;
   inviteCode: string;
   createdAt: string;
@@ -134,6 +162,8 @@ export interface GroupListItem {
   myNetBalancePaise: number;
   myOwedPaise: number;
   myReceivablePaise: number;
+  isSettled: boolean;
+  canDelete: boolean;
 }
 
 export interface GroupMember {
@@ -199,10 +229,14 @@ export interface GroupDetail {
     id: string;
     name: string;
     description: string;
+    category: string;
+    color: string;
     createdBy: string;
     inviteCode: string;
     createdAt: string;
   };
+  canDelete: boolean;
+  isSettled: boolean;
   currentMember: GroupMember;
   members: GroupMember[];
   summary: {

@@ -41,6 +41,7 @@ import {
   PaymentMethod,
   PaymentRecord,
   PaymentWorkflowStatus,
+  pickDefaultGroupColor,
   SplitStatus,
   SplitType,
   UserRecord,
@@ -180,10 +181,17 @@ function mapBudget(doc: any): BudgetRecord {
 }
 
 function mapGroup(doc: any): GroupRecord {
+  const id = String(doc._id || doc.id);
+  const name = doc.name || '';
   return {
-    id: String(doc._id || doc.id),
-    name: doc.name,
+    id,
+    name,
     description: doc.description || '',
+    category: doc.category && String(doc.category).trim() ? String(doc.category).trim() : 'General',
+    color:
+      doc.color && /^#[0-9A-Fa-f]{6}$/.test(String(doc.color))
+        ? String(doc.color)
+        : pickDefaultGroupColor(id || name),
     createdBy: String(doc.createdBy),
     inviteCode: doc.inviteCode,
     createdAt: toIso(doc.createdAt),
@@ -677,12 +685,25 @@ export const store = {
     return m || null;
   },
 
-  async createGroup(creator: UserRecord, name: string, description: string): Promise<{ group: GroupRecord; member: GroupMemberRecord }> {
+  async createGroup(
+    creator: UserRecord,
+    name: string,
+    description: string,
+    category = 'General',
+    color?: string
+  ): Promise<{ group: GroupRecord; member: GroupMemberRecord }> {
     const inviteCode = generateInviteCode();
+    const cleanCategory = category.trim() || 'General';
+    const cleanColor =
+      color && /^#[0-9A-Fa-f]{6}$/.test(color)
+        ? color
+        : pickDefaultGroupColor(`${name.trim()}-${inviteCode}`);
     if (useMongo()) {
       const groupDoc = await GroupModel.create({
         name: name.trim(),
         description: description.trim(),
+        category: cleanCategory,
+        color: cleanColor,
         createdBy: creator.id,
         inviteCode,
       });
@@ -701,6 +722,8 @@ export const store = {
       id: generateId(),
       name: name.trim(),
       description: description.trim(),
+      category: cleanCategory,
+      color: cleanColor,
       createdBy: creator.id,
       inviteCode,
       createdAt: now,
@@ -718,6 +741,53 @@ export const store = {
     db.groupMembers.push(member);
     persistLocalDb(db);
     return { group, member };
+  },
+
+  async updateGroup(
+    groupId: string,
+    patch: Partial<{ name: string; description: string; category: string; color: string }>
+  ): Promise<GroupRecord | null> {
+    if (useMongo()) {
+      if (!isValidObjectId(groupId)) return null;
+      const doc = await GroupModel.findByIdAndUpdate(
+        groupId,
+        { $set: patch },
+        { returnDocument: 'after' }
+      ).lean();
+      return doc ? mapGroup(doc) : null;
+    }
+    const db = loadLocalDb();
+    const idx = db.groups.findIndex((g) => g.id === groupId);
+    if (idx === -1) return null;
+    db.groups[idx] = { ...db.groups[idx], ...patch };
+    persistLocalDb(db);
+    return db.groups[idx];
+  },
+
+  async deleteGroup(groupId: string): Promise<boolean> {
+    if (useMongo()) {
+      if (!isValidObjectId(groupId)) return false;
+      const existing = await GroupModel.findById(groupId).lean();
+      if (!existing) return false;
+      await Promise.all([
+        PaymentModel.deleteMany({ groupId }),
+        ExpenseSplitModel.deleteMany({ groupId }),
+        GroupExpenseModel.deleteMany({ groupId }),
+        GroupMemberModel.deleteMany({ groupId }),
+      ]);
+      await GroupModel.deleteOne({ _id: groupId });
+      return true;
+    }
+    const db = loadLocalDb();
+    const before = db.groups.length;
+    db.groups = db.groups.filter((g) => g.id !== groupId);
+    if (db.groups.length === before) return false;
+    db.groupMembers = db.groupMembers.filter((m) => m.groupId !== groupId);
+    db.groupExpenses = db.groupExpenses.filter((e) => e.groupId !== groupId);
+    db.expenseSplits = db.expenseSplits.filter((s) => s.groupId !== groupId);
+    db.payments = db.payments.filter((p) => p.groupId !== groupId);
+    persistLocalDb(db);
+    return true;
   },
 
   async listGroupMembers(groupId: string): Promise<GroupMemberRecord[]> {

@@ -525,20 +525,45 @@ export function DashboardView({
 
             {data.groupOverview.groups.length > 0 && (
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                {data.groupOverview.groups.slice(0, 3).map((g) => (
-                  <div key={g.id} className="flex items-center justify-between text-xs gap-2">
-                    <span className="text-slate-700 dark:text-slate-300 truncate">{g.name}</span>
+                {data.groupOverview.groups.slice(0, 4).map((g) => (
+                  <div
+                    key={g.id}
+                    className={`flex items-center justify-between text-xs gap-2 rounded-lg px-2 py-1.5 border-l-2 ${
+                      g.isSettled
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-500'
+                        : 'bg-slate-50/70 dark:bg-slate-800/40'
+                    }`}
+                    style={!g.isSettled ? { borderLeftColor: g.color || '#059669' } : undefined}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 rounded-full shrink-0"
+                          style={{ backgroundColor: g.color || '#059669' }}
+                        />
+                        <span className="text-slate-800 dark:text-slate-200 font-medium truncate">
+                          {g.name}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 pl-3.5 block truncate">
+                        {g.category || 'General'}
+                        {g.isSettled ? ' · All settled' : ''}
+                      </span>
+                    </div>
                     <span
-                      className={`font-mono tabular-nums font-medium whitespace-nowrap ${
-                        g.myNetBalancePaise < 0
+                      className={`font-mono tabular-nums font-semibold whitespace-nowrap ${
+                        g.isSettled
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : g.myNetBalancePaise < 0
                           ? 'text-red-600 dark:text-red-400'
                           : g.myNetBalancePaise > 0
                           ? 'text-emerald-700 dark:text-emerald-400'
                           : 'text-slate-500'
                       }`}
                     >
-                      {g.myNetBalancePaise > 0 ? '+' : ''}
-                      {formatInr(g.myNetBalancePaise)}
+                      {g.isSettled
+                        ? 'Settled'
+                        : `${g.myNetBalancePaise > 0 ? '+' : ''}${formatInr(g.myNetBalancePaise)}`}
                     </span>
                   </div>
                 ))}

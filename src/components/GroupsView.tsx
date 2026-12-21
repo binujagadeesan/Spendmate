@@ -2,16 +2,20 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
   Copy,
   Pencil,
   Plus,
   ShieldCheck,
+  Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import {
+  DEFAULT_GROUP_CATEGORIES,
+  GROUP_COLORS,
   GroupDetail,
   GroupExpenseView,
   GroupListItem,
@@ -42,10 +46,31 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Filters on group list
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'settled'>('all');
+
   // Modals
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
+  const [newGroupCategory, setNewGroupCategory] = useState('General');
+  const [newGroupCustomCategory, setNewGroupCustomCategory] = useState('');
+  const [newGroupColor, setNewGroupColor] = useState(GROUP_COLORS[0]);
+
+  const [showEditGroup, setShowEditGroup] = useState(false);
+  const [editGroupName, setEditGroupName] = useState('');
+  const [editGroupDesc, setEditGroupDesc] = useState('');
+  const [editGroupCategory, setEditGroupCategory] = useState('General');
+  const [editGroupCustomCategory, setEditGroupCustomCategory] = useState('');
+  const [editGroupColor, setEditGroupColor] = useState(GROUP_COLORS[0]);
+
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+    memberCount: number;
+    expenseCount: number;
+  } | null>(null);
 
   const [showJoinGroup, setShowJoinGroup] = useState(false);
   const [joinCode, setJoinCode] = useState('');
@@ -120,17 +145,95 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
   async function handleCreateGroup(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const resolvedCategory =
+      newGroupCategory === '__custom__'
+        ? newGroupCustomCategory.trim() || 'General'
+        : newGroupCategory;
     setSubmitting(true);
     try {
       const res = await apiRequest<{ group: { id: string } }>('/groups', {
         method: 'POST',
-        body: JSON.stringify({ name: newGroupName.trim(), description: newGroupDesc.trim() }),
+        body: JSON.stringify({
+          name: newGroupName.trim(),
+          description: newGroupDesc.trim(),
+          category: resolvedCategory,
+          color: newGroupColor,
+        }),
       });
       setNewGroupName('');
       setNewGroupDesc('');
+      setNewGroupCategory('General');
+      setNewGroupCustomCategory('');
+      setNewGroupColor(GROUP_COLORS[(groups.length + 1) % GROUP_COLORS.length]);
       setShowCreateGroup(false);
       await loadGroups();
       setSelectedGroupId(res.group.id);
+      onGlobalRefresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function openEditGroupModal() {
+    if (!detail) return;
+    setError(null);
+    setEditGroupName(detail.group.name);
+    setEditGroupDesc(detail.group.description || '');
+    const isPreset = DEFAULT_GROUP_CATEGORIES.includes(detail.group.category);
+    setEditGroupCategory(isPreset ? detail.group.category : '__custom__');
+    setEditGroupCustomCategory(isPreset ? '' : detail.group.category);
+    setEditGroupColor(detail.group.color || GROUP_COLORS[0]);
+    setShowEditGroup(true);
+  }
+
+  async function handleUpdateGroup(e: FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setError(null);
+    const resolvedCategory =
+      editGroupCategory === '__custom__'
+        ? editGroupCustomCategory.trim() || 'General'
+        : editGroupCategory;
+    setSubmitting(true);
+    try {
+      await apiRequest(`/groups/${detail.group.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editGroupName.trim(),
+          description: editGroupDesc.trim(),
+          category: resolvedCategory,
+          color: editGroupColor,
+        }),
+      });
+      setShowEditGroup(false);
+      setNotice('Group details updated.');
+      await loadGroupDetail(detail.group.id);
+      await loadGroups();
+      onGlobalRefresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmDeleteGroup() {
+    if (!deleteTarget) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiRequest(`/groups/${deleteTarget.id}`, { method: 'DELETE' });
+      const deletedName = deleteTarget.name;
+      const wasSelected = selectedGroupId === deleteTarget.id;
+      setDeleteTarget(null);
+      if (wasSelected) {
+        setSelectedGroupId(null);
+        setDetail(null);
+      }
+      setNotice(`Group "${deletedName}" deleted.`);
+      await loadGroups();
       onGlobalRefresh();
     } catch (err) {
       setError((err as Error).message);
@@ -380,6 +483,24 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
 
   // ---------- GROUP LIST VIEW ----------
   if (!selectedGroupId) {
+    const categoryCounts = new Map<string, number>();
+    for (const g of groups) {
+      const cat = g.category || 'General';
+      categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+    }
+    const availableCategories = Array.from(categoryCounts.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })
+    );
+    const settledCount = groups.filter((g) => g.isSettled).length;
+    const activeCount = groups.length - settledCount;
+
+    const filteredGroups = groups.filter((g) => {
+      if (categoryFilter !== 'all' && (g.category || 'General') !== categoryFilter) return false;
+      if (statusFilter === 'settled' && !g.isSettled) return false;
+      if (statusFilter === 'active' && g.isSettled) return false;
+      return true;
+    });
+
     return (
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -388,7 +509,7 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               Group expenses
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-              Split shared bills equally or with custom shares, and verify every payment.
+              Each group is tracked and color-coded individually — filter by category or settled status.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -406,6 +527,7 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               type="button"
               onClick={() => {
                 setError(null);
+                setNewGroupColor(GROUP_COLORS[groups.length % GROUP_COLORS.length]);
                 setShowCreateGroup(true);
               }}
               className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -416,14 +538,95 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
           </div>
         </div>
 
+        {/* Category & Status Filters */}
+        {groups.length > 0 && (
+          <div className="space-y-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+                  Category:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    categoryFilter === 'all'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  All ({groups.length})
+                </button>
+                {availableCategories.map(([cat, count]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                      categoryFilter === cat
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap ${
+                    statusFilter === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  All ({groups.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('active')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap ${
+                    statusFilter === 'active'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  Pending ({activeCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('settled')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap ${
+                    statusFilter === 'settled'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  All settled ({settledCount})
+                </button>
+              </div>
+            </div>
+
+            {groups.length > 1 && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Showing {filteredGroups.length} of {groups.length} groups. Amounts on each card belong only to that group — never combined across groups.
+              </p>
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">
             {error}
           </div>
         )}
         {notice && (
-          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300">
-            {notice}
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0" />
+            <span>{notice}</span>
           </div>
         )}
 
@@ -451,57 +654,179 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               <span>Create first group</span>
             </button>
           </div>
+        ) : filteredGroups.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              No groups match this filter.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('all');
+                setStatusFilter('all');
+              }}
+              className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+            >
+              Clear filters
+            </button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {groups.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setNotice(null);
-                  setSelectedGroupId(g.id);
-                }}
-                className="text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 dark:hover:border-emerald-600/60 rounded-2xl p-5 space-y-4 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
-                      {g.name}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {g.memberCount} members · {g.expenseCount} bills · Code {g.inviteCode}
-                    </p>
+            {filteredGroups.map((g) => {
+              const accent = g.color || '#059669';
+              return (
+                <div
+                  key={g.id}
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setSelectedGroupId(g.id);
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setError(null);
+                      setNotice(null);
+                      setSelectedGroupId(g.id);
+                    }
+                  }}
+                  style={{ borderLeftColor: g.isSettled ? '#059669' : accent }}
+                  className={`cursor-pointer text-left border border-l-4 rounded-2xl p-5 space-y-4 transition-colors ${
+                    g.isSettled
+                      ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800/80 hover:border-emerald-500'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: accent }}
+                        />
+                        <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
+                          {g.name}
+                        </h2>
+                        <span
+                          className="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap"
+                          style={{
+                            backgroundColor: `${accent}1A`,
+                            color: accent,
+                          }}
+                        >
+                          {g.category || 'General'}
+                        </span>
+                        {g.isSettled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold whitespace-nowrap">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>All settled</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {g.memberCount} members · {g.expenseCount} bills · Code {g.inviteCode}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap ${
+                          g.isSettled
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : g.myNetBalancePaise < 0
+                            ? 'text-red-600 dark:text-red-400'
+                            : g.myNetBalancePaise > 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {g.isSettled
+                          ? formatInr(0)
+                          : g.myNetBalancePaise > 0
+                          ? `+${formatInr(g.myNetBalancePaise)}`
+                          : formatInr(g.myNetBalancePaise)}
+                      </span>
+                      {g.canDelete && (
+                        <button
+                          type="button"
+                          aria-label={`Delete ${g.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setError(null);
+                            setDeleteTarget({
+                              id: g.id,
+                              name: g.name,
+                              memberCount: g.memberCount,
+                              expenseCount: g.expenseCount,
+                            });
+                          }}
+                          className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <span
-                    className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap ${
-                      g.myNetBalancePaise < 0
-                        ? 'text-red-600 dark:text-red-400'
-                        : g.myNetBalancePaise > 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-slate-500'
+
+                  <div
+                    className={`grid grid-cols-3 gap-3 pt-3 border-t text-xs ${
+                      g.isSettled
+                        ? 'border-emerald-200 dark:border-emerald-800/60'
+                        : 'border-slate-100 dark:border-slate-800'
                     }`}
                   >
-                    {g.myNetBalancePaise > 0 ? `+${formatInr(g.myNetBalancePaise)}` : formatInr(g.myNetBalancePaise)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-                  <div>
-                    <p className="text-slate-500 dark:text-slate-400">Total spent</p>
-                    <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white mt-0.5">
-                      {formatInr(g.totalExpensePaise)}
-                    </p>
+                    <div>
+                      <p className="text-slate-500 dark:text-slate-400">Total spent</p>
+                      <p
+                        className={`font-mono tabular-nums font-semibold mt-0.5 ${
+                          g.isSettled
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
+                        {formatInr(g.totalExpensePaise)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500 dark:text-slate-400">Outstanding</p>
+                      <p
+                        className={`font-mono tabular-nums font-semibold mt-0.5 ${
+                          g.totalOutstandingPaise > 0
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {formatInr(g.totalOutstandingPaise)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500 dark:text-slate-400">Status</p>
+                      <p
+                        className={`font-semibold mt-0.5 ${
+                          g.isSettled
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : g.totalPendingVerificationPaise > 0
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : g.expenseCount === 0
+                            ? 'text-slate-500 dark:text-slate-400'
+                            : 'text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {g.isSettled
+                          ? 'All settled'
+                          : g.totalPendingVerificationPaise > 0
+                          ? 'Verifying'
+                          : g.expenseCount === 0
+                          ? 'No bills'
+                          : 'Unsettled'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-slate-500 dark:text-slate-400">Outstanding</p>
-                    <p className={`font-mono tabular-nums font-semibold mt-0.5 ${g.totalOutstandingPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                      {formatInr(g.totalOutstandingPaise)}
-                    </p>
-                  </div>
                 </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -512,6 +837,11 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Create group
               </h2>
+              {error && (
+                <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {error}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Group name</label>
                 <input
@@ -523,6 +853,50 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                   placeholder="e.g. Goa Trip or Office Lunch"
                   className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
                 />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Category</label>
+                <select
+                  value={newGroupCategory}
+                  onChange={(e) => setNewGroupCategory(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+                >
+                  {DEFAULT_GROUP_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  <option value="__custom__">Custom category...</option>
+                </select>
+                {newGroupCategory === '__custom__' && (
+                  <input
+                    required
+                    maxLength={40}
+                    value={newGroupCustomCategory}
+                    onChange={(e) => setNewGroupCustomCategory(e.target.value)}
+                    placeholder="Enter category name"
+                    className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm mt-1.5"
+                  />
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Highlight color</label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {GROUP_COLORS.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setNewGroupColor(hex)}
+                      aria-label={`Color ${hex}`}
+                      className={`h-7 w-7 rounded-full border-2 transition-transform ${
+                        newGroupColor === hex
+                          ? 'scale-110 border-slate-900 dark:border-white'
+                          : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
               </div>
               <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Description (optional)</label>
@@ -574,6 +948,44 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
             </form>
           </div>
         )}
+
+        {/* Delete Group Confirmation Modal */}
+        {deleteTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+            <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl p-6 space-y-4">
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                  Delete group?
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-400">
+                  This permanently deletes <strong>{deleteTarget.name}</strong> along with its {deleteTarget.memberCount} members and {deleteTarget.expenseCount} shared bills. This cannot be undone.
+                </p>
+              </div>
+              {error && (
+                <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {error}
+                </div>
+              )}
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleConfirmDeleteGroup}
+                  className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold"
+                >
+                  {submitting ? 'Deleting...' : 'Delete group'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -600,9 +1012,34 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>All groups</span>
           </button>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {detail?.group.name || 'Loading group...'}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            {detail?.group.color && (
+              <span
+                className="h-3.5 w-3.5 rounded-full shrink-0"
+                style={{ backgroundColor: detail.group.color }}
+              />
+            )}
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {detail?.group.name || 'Loading group...'}
+            </h1>
+            {detail && (
+              <span
+                className="px-2.5 py-0.5 rounded-lg text-xs font-medium whitespace-nowrap"
+                style={{
+                  backgroundColor: `${detail.group.color || '#059669'}1A`,
+                  color: detail.group.color || '#059669',
+                }}
+              >
+                {detail.group.category || 'General'}
+              </span>
+            )}
+            {detail?.isSettled && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-semibold whitespace-nowrap">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>All settled</span>
+              </span>
+            )}
+          </div>
           {detail && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{detail.members.length} members</span>
@@ -620,7 +1057,36 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
         </div>
 
         {detail && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {detail.canDelete && (
+              <>
+                <button
+                  type="button"
+                  onClick={openEditGroupModal}
+                  className="h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit group</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setDeleteTarget({
+                      id: detail.group.id,
+                      name: detail.group.name,
+                      memberCount: detail.members.length,
+                      expenseCount: detail.expenses.length,
+                    });
+                  }}
+                  aria-label="Delete group"
+                  className="h-10 px-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-sm font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -660,37 +1126,129 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
         <div className="h-64 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 animate-pulse" />
       ) : (
         <>
+          {/* All Settled Banner */}
+          {detail.isSettled && (
+            <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/35 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+                    All settled! Every bill and share in this group is paid.
+                  </p>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                    Outstanding balance is ₹0 and no payments are pending verification.
+                  </p>
+                </div>
+              </div>
+              {detail.canDelete && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeleteTarget({
+                      id: detail.group.id,
+                      name: detail.group.name,
+                      memberCount: detail.members.length,
+                      expenseCount: detail.expenses.length,
+                    })
+                  }
+                  className="h-9 px-3.5 rounded-xl border border-emerald-300 dark:border-emerald-700 text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-red-50 hover:border-red-300 hover:text-red-700 dark:hover:bg-red-950/40 dark:hover:border-red-800 dark:hover:text-red-300 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete if no longer needed</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Summary Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-1">
+            <div
+              className={`border rounded-2xl p-4 space-y-1 ${
+                detail.isSettled
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
               <p className="text-xs text-slate-500 dark:text-slate-400">Total group spend</p>
-              <p className="font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-white">
+              <p
+                className={`font-mono tabular-nums text-xl font-semibold ${
+                  detail.isSettled
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
                 {formatInr(detail.summary.totalExpensePaise)}
               </p>
+              {detail.isSettled && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  All settled
+                </p>
+              )}
             </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-1">
+            <div
+              className={`border rounded-2xl p-4 space-y-1 ${
+                detail.isSettled
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
               <p className="text-xs text-slate-500 dark:text-slate-400">Total outstanding</p>
               <p className={`font-mono tabular-nums text-xl font-semibold ${detail.summary.totalOutstandingPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                 {formatInr(detail.summary.totalOutstandingPaise)}
               </p>
+              {detail.isSettled && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  All settled
+                </p>
+              )}
             </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-1">
+            <div
+              className={`border rounded-2xl p-4 space-y-1 ${
+                detail.isSettled
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
               <p className="text-xs text-slate-500 dark:text-slate-400">Pending verification</p>
-              <p className="font-mono tabular-nums text-xl font-semibold text-amber-700 dark:text-amber-400">
+              <p
+                className={`font-mono tabular-nums text-xl font-semibold ${
+                  detail.isSettled
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-amber-700 dark:text-amber-400'
+                }`}
+              >
                 {formatInr(detail.summary.totalPendingVerificationPaise)}
               </p>
+              {detail.isSettled && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  All settled
+                </p>
+              )}
             </div>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-1">
+            <div
+              className={`border rounded-2xl p-4 space-y-1 ${
+                detail.isSettled
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
               <p className="text-xs text-slate-500 dark:text-slate-400">Your net balance</p>
               {(() => {
                 const me = detail.summary.members.find((m) => m.memberId === detail.currentMember.id);
                 const net = me?.netBalancePaise || 0;
                 return (
-                  <p className={`font-mono tabular-nums text-xl font-semibold ${net < 0 ? 'text-red-600 dark:text-red-400' : net > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                  <p className={`font-mono tabular-nums text-xl font-semibold ${detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : net < 0 ? 'text-red-600 dark:text-red-400' : net > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
                     {net > 0 ? `+${formatInr(net)}` : formatInr(net)}
                   </p>
                 );
               })()}
+              {detail.isSettled && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  All settled
+                </p>
+              )}
             </div>
           </div>
 
@@ -809,24 +1367,48 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                   {detail.summary.members.map((m) => (
-                    <tr key={m.memberId}>
+                    <tr
+                      key={m.memberId}
+                      className={
+                        detail.isSettled ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
+                      }
+                    >
                       <td className="py-3 px-5">
-                        <p className="font-medium text-slate-900 dark:text-white">
-                          {m.name}
-                          {m.memberId === detail.currentMember.id ? ' (You)' : ''}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-slate-900 dark:text-white">
+                            {m.name}
+                            {m.memberId === detail.currentMember.id ? ' (You)' : ''}
+                          </p>
+                          {detail.isSettled && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                              Settled
+                            </span>
+                          )}
+                        </div>
                         {m.email && <p className="text-xs text-slate-500 dark:text-slate-400">{m.email}</p>}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      <td
+                        className={`py-3 px-4 text-right font-mono tabular-nums ${
+                          detail.isSettled
+                            ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                            : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
                         {formatInr(m.totalPaidUpfrontPaise)}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      <td
+                        className={`py-3 px-4 text-right font-mono tabular-nums ${
+                          detail.isSettled
+                            ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                            : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
                         {formatInr(m.totalOwnSharePaise)}
                       </td>
-                      <td className={`py-3 px-4 text-right font-mono tabular-nums font-medium ${m.totalOwedPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
+                      <td className={`py-3 px-4 text-right font-mono tabular-nums font-medium ${m.totalOwedPaise > 0 ? 'text-red-600 dark:text-red-400' : detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}`}>
                         {formatInr(m.totalOwedPaise)}
                       </td>
-                      <td className={`py-3 px-5 text-right font-mono tabular-nums font-semibold ${m.netBalancePaise > 0 ? 'text-emerald-700 dark:text-emerald-400' : m.netBalancePaise < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
+                      <td className={`py-3 px-5 text-right font-mono tabular-nums font-semibold ${detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : m.netBalancePaise > 0 ? 'text-emerald-700 dark:text-emerald-400' : m.netBalancePaise < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
                         {m.netBalancePaise > 0 ? `+${formatInr(m.netBalancePaise)}` : formatInr(m.netBalancePaise)}
                       </td>
                     </tr>
@@ -847,22 +1429,50 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                 No shared bills yet. Add a bill to calculate each member’s share.
               </div>
             ) : (
-              detail.expenses.map((exp) => (
+              detail.expenses.map((exp) => {
+                const billSettled =
+                  exp.splits.length > 0 &&
+                  exp.splits.every((s) => s.isPayer || s.status === 'paid');
+                return (
                 <div
                   key={exp.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
+                  className={`border rounded-2xl overflow-hidden ${
+                    billSettled
+                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/80'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
                 >
-                  <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div
+                    className={`px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
+                      billSettled
+                        ? 'border-emerald-200 dark:border-emerald-800/60'
+                        : 'border-slate-100 dark:border-slate-800'
+                    }`}
+                  >
                     <div>
-                      <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                        {exp.title}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                          {exp.title}
+                        </h3>
+                        {billSettled && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-semibold">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>All settled</span>
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         Paid by {exp.paidByName} · {formatShortDate(exp.date)} · {exp.splitType === 'equal' ? 'Equal split' : 'Custom split'}
                       </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono tabular-nums text-lg font-semibold text-slate-900 dark:text-white">
+                      <span
+                        className={`font-mono tabular-nums text-lg font-semibold ${
+                          billSettled
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
                         {formatInr(exp.amountPaise)}
                       </span>
                       <button
@@ -931,7 +1541,8 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
                     ))}
                   </div>
                 </div>
-              ))
+              );
+              })
             )}
           </div>
 
@@ -983,6 +1594,132 @@ export function GroupsView({ onGlobalRefresh }: GroupsViewProps) {
             </div>
           )}
         </>
+      )}
+
+      {/* Edit Group Modal */}
+      {showEditGroup && detail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <form onSubmit={handleUpdateGroup} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Edit group
+            </h2>
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Group name</label>
+              <input
+                required
+                minLength={2}
+                maxLength={80}
+                value={editGroupName}
+                onChange={(e) => setEditGroupName(e.target.value)}
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Category</label>
+              <select
+                value={editGroupCategory}
+                onChange={(e) => setEditGroupCategory(e.target.value)}
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm"
+              >
+                {DEFAULT_GROUP_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="__custom__">Custom category...</option>
+              </select>
+              {editGroupCategory === '__custom__' && (
+                <input
+                  required
+                  maxLength={40}
+                  value={editGroupCustomCategory}
+                  onChange={(e) => setEditGroupCustomCategory(e.target.value)}
+                  placeholder="Enter category name"
+                  className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm mt-1.5"
+                />
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Highlight color</label>
+              <div className="flex items-center gap-2 flex-wrap">
+                {GROUP_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setEditGroupColor(hex)}
+                    aria-label={`Color ${hex}`}
+                    className={`h-7 w-7 rounded-full border-2 transition-transform ${
+                      editGroupColor === hex
+                        ? 'scale-110 border-slate-900 dark:border-white'
+                        : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Description (optional)</label>
+              <input
+                maxLength={200}
+                value={editGroupDesc}
+                onChange={(e) => setEditGroupDesc(e.target.value)}
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+              />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button type="button" onClick={() => setShowEditGroup(false)} className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
+                Cancel
+              </button>
+              <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">
+                {submitting ? 'Saving...' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Group Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                Delete group?
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                This permanently deletes <strong>{deleteTarget.name}</strong> along with its {deleteTarget.memberCount} members and {deleteTarget.expenseCount} shared bills. This cannot be undone.
+              </p>
+            </div>
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+            <div className="flex gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleConfirmDeleteGroup}
+                className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold"
+              >
+                {submitting ? 'Deleting...' : 'Delete group'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Add Member Modal */}

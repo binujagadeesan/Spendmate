@@ -155,12 +155,21 @@ async function buildDashboardPayload(
       groupPendingVerificationCount += data.payments.filter(
         (p) => p.status === 'pending_verification'
       ).length;
+      const isSettled =
+        data.expenses.length > 0 &&
+        summary.totalOutstandingPaise === 0 &&
+        summary.totalPendingVerificationPaise === 0;
       return {
         id: g.id,
         name: g.name,
+        category: g.category,
+        color: g.color,
         memberCount: data.members.length,
+        expenseCount: data.expenses.length,
         totalOutstandingPaise: summary.totalOutstandingPaise,
+        totalPendingVerificationPaise: summary.totalPendingVerificationPaise,
         myNetBalancePaise: myBalance?.netBalancePaise || 0,
+        isSettled,
       };
     })
   );
@@ -811,6 +820,11 @@ apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
           (m) => m.userId === user.id || (m.email && m.email.toLowerCase() === user.email.toLowerCase())
         );
         const myBalance = summary.members.find((m) => m.memberId === myMember?.id);
+        const isSettled =
+          data.expenses.length > 0 &&
+          summary.totalOutstandingPaise === 0 &&
+          summary.totalPendingVerificationPaise === 0;
+        const canDelete = myMember?.role === 'admin' || g.createdBy === user.id;
         return {
           ...g,
           memberCount: data.members.length,
@@ -822,6 +836,8 @@ apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
           myNetBalancePaise: myBalance?.netBalancePaise || 0,
           myOwedPaise: myBalance?.totalOwedPaise || 0,
           myReceivablePaise: myBalance?.totalReceivablePaise || 0,
+          isSettled,
+          canDelete,
         };
       })
     );
@@ -834,6 +850,8 @@ apiRouter.get('/groups', async (req: AuthRequest, res: Response) => {
 const createGroupSchema = z.object({
   name: z.string().trim().min(2, 'Group name must be at least 2 characters.').max(80),
   description: z.string().trim().max(200).default(''),
+  category: z.string().trim().min(1).max(40).default('General'),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Pick a valid color.').optional(),
 });
 
 apiRouter.post(
@@ -849,8 +867,62 @@ apiRouter.post(
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group details.' });
       return;
     }
-    const result = await store.createGroup(user, parsed.data.name, parsed.data.description);
+    const result = await store.createGroup(
+      user,
+      parsed.data.name,
+      parsed.data.description,
+      parsed.data.category,
+      parsed.data.color
+    );
     res.status(201).json(result);
+  })
+);
+
+const updateGroupSchema = z.object({
+  name: z.string().trim().min(2, 'Group name must be at least 2 characters.').max(80).optional(),
+  description: z.string().trim().max(200).optional(),
+  category: z.string().trim().min(1, 'Category is required.').max(40).optional(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Pick a valid color.').optional(),
+});
+
+apiRouter.patch(
+  '/groups/:groupId',
+  wrapAsync('[SpendMate] PATCH /groups/:groupId failed:', 'Could not update group.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
+    if (ctx.member.role !== 'admin' && ctx.group.createdBy !== ctx.user.id) {
+      res.status(403).json({ error: 'Only a group admin or creator can edit this group.' });
+      return;
+    }
+    const parsed = updateGroupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid group details.' });
+      return;
+    }
+    const updated = await store.updateGroup(ctx.group.id, parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'Group not found.' });
+      return;
+    }
+    res.json({ group: updated });
+  })
+);
+
+apiRouter.delete(
+  '/groups/:groupId',
+  wrapAsync('[SpendMate] DELETE /groups/:groupId failed:', 'Could not delete group.', async (req, res) => {
+    const ctx = await requireGroupMember(req, res, String(req.params.groupId));
+    if (!ctx) return;
+    if (ctx.member.role !== 'admin' && ctx.group.createdBy !== ctx.user.id) {
+      res.status(403).json({ error: 'Only a group admin or creator can delete this group.' });
+      return;
+    }
+    const deleted = await store.deleteGroup(ctx.group.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Group not found.' });
+      return;
+    }
+    res.json({ ok: true });
   })
 );
 
@@ -927,8 +999,16 @@ apiRouter.get('/groups/:groupId', async (req: AuthRequest, res: Response) => {
       paymentsByExp.set(p.groupExpenseId, arr);
     }
 
+    const isSettled =
+      data.expenses.length > 0 &&
+      summary.totalOutstandingPaise === 0 &&
+      summary.totalPendingVerificationPaise === 0;
+    const canDelete = ctx.member.role === 'admin' || ctx.group.createdBy === ctx.user.id;
+
     res.json({
       group: ctx.group,
+      canDelete,
+      isSettled,
       currentMember: ctx.member,
       members: data.members,
       summary,
@@ -1638,8 +1718,33 @@ apiRouter.get(
   }
 
   if (reportType === 'group' || reportType === 'outstanding') {
+    const groupIdFilter =
+      typeof req.query.groupId === 'string' && req.query.groupId.trim()
+        ? req.query.groupId.trim()
+        : null;
+    const groupCategoryFilter =
+      typeof req.query.groupCategory === 'string' && req.query.groupCategory.trim()
+        ? req.query.groupCategory.trim().toLowerCase()
+        : null;
+
+    const availableGroups = groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      category: g.category,
+      color: g.color,
+    }));
+
+    const selectedGroups = groups.filter((g) => {
+      if (groupIdFilter && g.id !== groupIdFilter) return false;
+      if (groupCategoryFilter && g.category.toLowerCase() !== groupCategoryFilter) return false;
+      return true;
+    });
+
     const groupRows: Array<{
+      groupId: string;
       groupName: string;
+      groupCategory: string;
+      groupColor: string;
       expenseTitle: string;
       date: string;
       memberName: string;
@@ -1650,19 +1755,41 @@ apiRouter.get(
       status: string;
     }> = [];
 
-    for (const g of groups) {
+    const groupSummaries: Array<{
+      groupId: string;
+      groupName: string;
+      category: string;
+      color: string;
+      rowCount: number;
+      totalSharePaise: number;
+      totalRemainingPaise: number;
+      isSettled: boolean;
+    }> = [];
+
+    for (const g of selectedGroups) {
       const data = await store.listGroupData(g.id);
       const memberMap = new Map(data.members.map((m) => [m.id, m]));
       const expMap = new Map(data.expenses.map((e) => [e.id, e]));
+      let gShare = 0;
+      let gRemaining = 0;
+      let gRows = 0;
+      let gPending = 0;
       for (const s of data.splits) {
         const exp = expMap.get(s.groupExpenseId);
         if (!exp) continue;
         if (exp.date < startParam || exp.date > endParam) continue;
         const isPayer = s.memberId === exp.paidByMemberId;
         const remainingPaise = isPayer ? 0 : Math.max(0, s.sharePaise - s.verifiedPaidPaise);
+        if (s.status === 'pending_verification') gPending += 1;
+        gShare += s.sharePaise;
+        gRemaining += remainingPaise;
         if (reportType === 'outstanding' && remainingPaise <= 0) continue;
+        gRows += 1;
         groupRows.push({
+          groupId: g.id,
           groupName: g.name,
+          groupCategory: g.category,
+          groupColor: g.color,
           expenseTitle: exp.title,
           date: exp.date,
           memberName: memberMap.get(s.memberId)?.name || 'Unknown',
@@ -1673,6 +1800,16 @@ apiRouter.get(
           status: s.status,
         });
       }
+      groupSummaries.push({
+        groupId: g.id,
+        groupName: g.name,
+        category: g.category,
+        color: g.color,
+        rowCount: gRows,
+        totalSharePaise: gShare,
+        totalRemainingPaise: gRemaining,
+        isSettled: gShare > 0 && gRemaining === 0 && gPending === 0,
+      });
     }
 
     const totalPaise = groupRows.reduce(
@@ -1683,9 +1820,10 @@ apiRouter.get(
     if (format === 'xlsx') {
       const buffer = await buildExcelBuffer(
         reportType === 'outstanding' ? 'Outstanding Report' : 'Group Report',
-        ['Date', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
+        ['Date', 'Category', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
         groupRows.map((r) => [
           r.date,
+          r.groupCategory,
           r.groupName,
           r.expenseTitle,
           r.memberName,
@@ -1695,7 +1833,7 @@ apiRouter.get(
           paiseToRupees(r.remainingPaise),
           r.status.replace(/_/g, ' '),
         ]),
-        [5, 6, 7]
+        [6, 7, 8]
       );
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="spendmate-${reportType}-report-${startParam}-to-${endParam}.xlsx"`);
@@ -1705,9 +1843,10 @@ apiRouter.get(
 
     if (format === 'csv') {
       const csv = buildCsv(
-        ['Date', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
+        ['Date', 'Category', 'Group', 'Expense', 'Member', 'Paid By', 'Share (INR)', 'Verified Paid (INR)', 'Remaining (INR)', 'Status'],
         groupRows.map((r) => [
           r.date,
+          r.groupCategory,
           r.groupName,
           r.expenseTitle,
           r.memberName,
@@ -1724,7 +1863,15 @@ apiRouter.get(
       return;
     }
 
-    res.json({ type: reportType, startDate: startParam, endDate: endParam, totalPaise, rows: groupRows });
+    res.json({
+      type: reportType,
+      startDate: startParam,
+      endDate: endParam,
+      totalPaise,
+      groups: availableGroups,
+      groupSummaries,
+      rows: groupRows,
+    });
     return;
   }
 

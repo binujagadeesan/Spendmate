@@ -62,10 +62,41 @@ export interface BudgetRecord {
   updatedAt: string;
 }
 
+export const DEFAULT_GROUP_CATEGORIES: string[] = [
+  'General',
+  'Trip',
+  'Food & Dining',
+  'Roommates',
+  'Event',
+  'Office',
+  'Shopping',
+];
+
+export const GROUP_COLORS: string[] = [
+  '#059669', // emerald
+  '#2563EB', // blue
+  '#7C3AED', // violet
+  '#EA580C', // orange
+  '#E11D48', // rose
+  '#0D9488', // teal
+  '#CA8A04', // amber
+  '#4F46E5', // indigo
+];
+
+export function pickDefaultGroupColor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  return GROUP_COLORS[hash % GROUP_COLORS.length];
+}
+
 export interface GroupRecord {
   id: string;
   name: string;
   description: string;
+  category: string;
+  color: string;
   createdBy: string;
   inviteCode: string;
   createdAt: string;

@@ -1,9 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { CheckCircle2, Download } from 'lucide-react';
 import { apiRequest, downloadReportFile } from '../api/client.ts';
 import { formatInr, formatMonthShort, formatShortDate, getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
 
 type ReportType = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'category' | 'group' | 'outstanding';
+
+interface ReportGroupOption {
+  id: string;
+  name: string;
+  category: string;
+  color: string;
+}
+
+interface ReportGroupSummary {
+  groupId: string;
+  groupName: string;
+  category: string;
+  color: string;
+  rowCount: number;
+  totalSharePaise: number;
+  totalRemainingPaise: number;
+  isSettled: boolean;
+}
 
 interface ReportResponse {
   type: ReportType;
@@ -16,6 +34,8 @@ interface ReportResponse {
     totalNetOutflowPaise: number;
     transactionCount: number;
   };
+  groups?: ReportGroupOption[];
+  groupSummaries?: ReportGroupSummary[];
   rows: Array<Record<string, any>>;
 }
 
@@ -48,26 +68,44 @@ export function ReportsView() {
   const [type, setType] = useState<ReportType>('monthly');
   const [startDate, setStartDate] = useState(`${getCurrentMonthStr()}-01`);
   const [endDate, setEndDate] = useState(getLocalTodayStr());
+  const [groupCategoryFilter, setGroupCategoryFilter] = useState('');
+  const [groupIdFilter, setGroupIdFilter] = useState('');
   const [data, setData] = useState<ReportResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const buildQueryParams = useCallback(
+    (includeFormat?: 'xlsx') => {
+      const today = getLocalTodayStr();
+      const params = new URLSearchParams({
+        type,
+        startDate,
+        endDate,
+        today,
+      });
+      if (type === 'group' || type === 'outstanding') {
+        if (groupCategoryFilter) params.set('groupCategory', groupCategoryFilter);
+        if (groupIdFilter) params.set('groupId', groupIdFilter);
+      }
+      if (includeFormat) params.set('format', includeFormat);
+      return params.toString();
+    },
+    [type, startDate, endDate, groupCategoryFilter, groupIdFilter]
+  );
+
   const loadReport = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const today = getLocalTodayStr();
-      const res = await apiRequest<ReportResponse>(
-        `/reports?type=${type}&startDate=${startDate}&endDate=${endDate}&today=${today}`
-      );
+      const res = await apiRequest<ReportResponse>(`/reports?${buildQueryParams()}`);
       setData(res);
     } catch (err) {
       setError((err as Error).message || 'Could not load report.');
     } finally {
       setLoading(false);
     }
-  }, [type, startDate, endDate]);
+  }, [buildQueryParams]);
 
   useEffect(() => {
     loadReport();
@@ -76,6 +114,10 @@ export function ReportsView() {
   function handleSelectType(next: ReportType) {
     setType(next);
     setData(null);
+    if (next !== 'group' && next !== 'outstanding') {
+      setGroupCategoryFilter('');
+      setGroupIdFilter('');
+    }
     const range = defaultRangeFor(next);
     setStartDate(range.start);
     setEndDate(range.end);
@@ -85,9 +127,8 @@ export function ReportsView() {
     setExporting(true);
     setError(null);
     try {
-      const today = getLocalTodayStr();
       await downloadReportFile(
-        `/reports?type=${type}&startDate=${startDate}&endDate=${endDate}&today=${today}&format=xlsx`,
+        `/reports?${buildQueryParams('xlsx')}`,
         `spendmate-${type}-report-${startDate}-to-${endDate}.xlsx`
       );
     } catch (err) {
@@ -157,6 +198,128 @@ export function ReportsView() {
           />
         </div>
       </div>
+
+      {(type === 'group' || type === 'outstanding') && Array.isArray(data?.groups) && data.groups.length > 0 && (() => {
+        const categories = Array.from(new Set(data.groups.map((g) => g.category || 'General'))).sort(
+          (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+        );
+        const groupsInCategory = groupCategoryFilter
+          ? data.groups.filter((g) => (g.category || 'General') === groupCategoryFilter)
+          : data.groups;
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <label htmlFor="report-group-category" className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Category
+                </label>
+                <select
+                  id="report-group-category"
+                  value={groupCategoryFilter}
+                  onChange={(e) => {
+                    setGroupCategoryFilter(e.target.value);
+                    setGroupIdFilter('');
+                  }}
+                  className="h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs sm:text-sm"
+                >
+                  <option value="">All categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="report-group-id" className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Group
+                </label>
+                <select
+                  id="report-group-id"
+                  value={groupIdFilter}
+                  onChange={(e) => setGroupIdFilter(e.target.value)}
+                  className="h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs sm:text-sm"
+                >
+                  <option value="">All groups ({groupsInCategory.length})</option>
+                  {groupsInCategory.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.category || 'General'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {(groupCategoryFilter || groupIdFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupCategoryFilter('');
+                    setGroupIdFilter('');
+                  }}
+                  className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  Reset group filter
+                </button>
+              )}
+            </div>
+
+            {Array.isArray(data.groupSummaries) && data.groupSummaries.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {data.groupSummaries.map((gs) => (
+                  <button
+                    key={gs.groupId}
+                    type="button"
+                    onClick={() =>
+                      setGroupIdFilter((prev) => (prev === gs.groupId ? '' : gs.groupId))
+                    }
+                    style={{ borderLeftColor: gs.isSettled ? '#059669' : gs.color || '#059669' }}
+                    className={`text-left border border-l-4 rounded-xl p-3.5 space-y-2 transition-colors ${
+                      gs.isSettled
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800'
+                        : groupIdFilter === gs.groupId
+                        ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-400 dark:border-slate-600'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: gs.color || '#059669' }}
+                        />
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {gs.groupName}
+                        </span>
+                      </div>
+                      {gs.isSettled && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-semibold whitespace-nowrap">
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                          All settled
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[10px] font-medium"
+                        style={{
+                          backgroundColor: `${gs.color || '#059669'}1A`,
+                          color: gs.color || '#059669',
+                        }}
+                      >
+                        {gs.category || 'General'}
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
+                        {type === 'outstanding'
+                          ? `${formatInr(gs.totalRemainingPaise)} due`
+                          : formatInr(gs.totalSharePaise)}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {error && (
         <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">
@@ -315,21 +478,46 @@ export function ReportsView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {data.rows.map((r, idx) => (
-                  <tr key={`${r.groupName}-${r.expenseTitle}-${r.memberName}-${idx}`}>
-                    <td className="py-3 px-5 whitespace-nowrap text-slate-600 dark:text-slate-400">{formatShortDate(r.date)}</td>
-                    <td className="py-3 px-4 text-slate-900 dark:text-white">{r.groupName}</td>
-                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.expenseTitle}</td>
-                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.memberName}</td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums">{formatInr(r.sharePaise)}</td>
-                    <td className={`py-3 px-4 text-right font-mono tabular-nums font-semibold ${r.remainingPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                      {formatInr(r.remainingPaise)}
-                    </td>
-                    <td className="py-3 px-5 text-xs font-medium capitalize text-slate-600 dark:text-slate-400">
-                      {String(r.status).replace(/_/g, ' ')}
-                    </td>
-                  </tr>
-                ))}
+                {data.rows.map((r, idx) => {
+                  const rowSettled = r.status === 'paid' && (r.remainingPaise || 0) === 0;
+                  const accent = r.groupColor || '#059669';
+                  return (
+                    <tr
+                      key={`${r.groupId || r.groupName}-${r.expenseTitle}-${r.memberName}-${idx}`}
+                      className={rowSettled ? 'bg-emerald-50/35 dark:bg-emerald-950/15' : ''}
+                    >
+                      <td className="py-3 px-5 whitespace-nowrap text-slate-600 dark:text-slate-400">{formatShortDate(r.date)}</td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: accent }}
+                          />
+                          <div>
+                            <p className="font-medium text-slate-900 dark:text-white leading-tight">{r.groupName}</p>
+                            {r.groupCategory && (
+                              <span
+                                className="inline-block mt-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded"
+                                style={{ backgroundColor: `${accent}1A`, color: accent }}
+                              >
+                                {r.groupCategory}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.expenseTitle}</td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.memberName}</td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums">{formatInr(r.sharePaise)}</td>
+                      <td className={`py-3 px-4 text-right font-mono tabular-nums font-semibold ${r.remainingPaise > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                        {formatInr(r.remainingPaise)}
+                      </td>
+                      <td className={`py-3 px-5 text-xs font-semibold capitalize whitespace-nowrap ${rowSettled ? 'text-emerald-700 dark:text-emerald-400' : r.status === 'pending_verification' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'}`}>
+                        {String(r.status).replace(/_/g, ' ')}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
