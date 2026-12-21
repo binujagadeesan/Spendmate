@@ -1,5 +1,6 @@
 export interface CategoryVisual {
   emoji: string;
+  imageUrl?: string;
   bgTint: string;
   borderTint: string;
   cardBg: string;
@@ -7,6 +8,47 @@ export interface CategoryVisual {
   cardBorder: string;
   cardBorderDark: string;
   accentColor: string;
+}
+
+const IMAGE_RULES: Array<{ words: string[]; url: string }> = [
+  {
+    words: [
+      'ott',
+      'ott subscription',
+      'ott bill',
+      'streaming',
+      'netflix',
+      'hotstar',
+      'disney',
+      'prime video',
+      'jiocinema',
+      'jio cinema',
+      'sonyliv',
+      'sony liv',
+      'zee5',
+      'mx player',
+      'mxplayer',
+      'aha',
+    ],
+    url: '/images/ott-subscription.png',
+  },
+];
+
+export function resolveCategoryImageUrl(name: string, customIcon?: string): string | undefined {
+  if (customIcon && customIcon.trim()) {
+    return undefined;
+  }
+  const normalized = (name || '').trim().toLowerCase();
+  if (!normalized) return undefined;
+  for (const rule of IMAGE_RULES) {
+    for (const word of rule.words) {
+      if (normalized === word) return rule.url;
+      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i');
+      if (re.test(normalized)) return rule.url;
+    }
+  }
+  return undefined;
 }
 
 const KEYWORD_EMOJIS: Array<{ words: string[]; emoji: string }> = [
@@ -139,6 +181,7 @@ export function resolveCategoryVisual(
   const safeColor = /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#059669';
   return {
     emoji: resolveCategoryEmoji(name, customIcon),
+    imageUrl: resolveCategoryImageUrl(name, customIcon),
     bgTint: `${safeColor}29`,
     borderTint: `${safeColor}55`,
     cardBg: `linear-gradient(135deg, ${safeColor}22 0%, ${safeColor}0D 100%)`,

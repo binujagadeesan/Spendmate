@@ -259,14 +259,24 @@ export function BudgetsView({
               const previewVisual = resolveCategoryVisual(newCatName || 'New', newCatColor);
               return (
                 <div
-                  className="h-10 w-10 rounded-xl border flex items-center justify-center text-lg shrink-0 select-none"
+                  className={`h-10 ${previewVisual.imageUrl ? 'w-14' : 'w-10'} rounded-xl border flex items-center justify-center text-lg shrink-0 select-none overflow-hidden`}
                   style={{
                     backgroundColor: previewVisual.bgTint,
                     borderColor: previewVisual.borderTint,
                   }}
                   title="Auto-matched icon preview"
                 >
-                  {newCatName.trim() ? previewVisual.emoji : '✨'}
+                  {previewVisual.imageUrl ? (
+                    <img
+                      src={previewVisual.imageUrl}
+                      alt={newCatName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : newCatName.trim() ? (
+                    previewVisual.emoji
+                  ) : (
+                    '✨'
+                  )}
                 </div>
               );
             })()}
@@ -349,14 +359,22 @@ export function BudgetsView({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="h-11 w-11 rounded-2xl border flex items-center justify-center text-xl shrink-0 select-none"
+                    className={`h-11 ${visual.imageUrl ? 'w-16' : 'w-11'} rounded-2xl border flex items-center justify-center text-xl shrink-0 select-none overflow-hidden`}
                     style={{
                       backgroundColor: visual.bgTint,
                       borderColor: visual.borderTint,
                     }}
                     aria-hidden="true"
                   >
-                    {visual.emoji}
+                    {visual.imageUrl ? (
+                      <img
+                        src={visual.imageUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      visual.emoji
+                    )}
                   </div>
                   <div className="min-w-0">
                     <h2
@@ -483,10 +501,18 @@ export function BudgetsView({
                 );
                 return (
                   <div
-                    className="h-12 w-12 rounded-2xl border flex items-center justify-center text-2xl shrink-0 select-none"
+                    className={`h-12 ${preview.imageUrl ? 'w-16' : 'w-12'} rounded-2xl border flex items-center justify-center text-2xl shrink-0 select-none overflow-hidden`}
                     style={{ backgroundColor: preview.bgTint, borderColor: preview.borderTint }}
                   >
-                    {preview.emoji}
+                    {preview.imageUrl ? (
+                      <img
+                        src={preview.imageUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      preview.emoji
+                    )}
                   </div>
                 );
               })()}

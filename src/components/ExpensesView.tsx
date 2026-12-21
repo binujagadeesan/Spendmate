@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { Category, DailyCumulativeRow, Expense, PaymentMethod } from '../types.ts';
-import { resolveCategoryEmoji } from '../utils/categoryVisuals.ts';
+import { resolveCategoryEmoji, resolveCategoryImageUrl } from '../utils/categoryVisuals.ts';
 import {
   formatFullDate,
   formatInr,
@@ -361,12 +361,26 @@ export function ExpensesView({
                           {exp.description || exp.categoryName}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1.5">
-                            <span aria-hidden="true">
-                              {resolveCategoryEmoji(exp.categoryName, categoryIconMap.get(exp.categoryId))}
-                            </span>
-                            <span>{exp.categoryName}</span>
-                          </span>
+                          {(() => {
+                            const customIcon = categoryIconMap.get(exp.categoryId);
+                            const imgUrl = resolveCategoryImageUrl(exp.categoryName, customIcon);
+                            return (
+                              <span className="inline-flex items-center gap-1.5">
+                                {imgUrl ? (
+                                  <img
+                                    src={imgUrl}
+                                    alt=""
+                                    className="h-5 w-7 rounded object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                                  />
+                                ) : (
+                                  <span aria-hidden="true">
+                                    {resolveCategoryEmoji(exp.categoryName, customIcon)}
+                                  </span>
+                                )}
+                                <span>{exp.categoryName}</span>
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {exp.paymentMethod}
