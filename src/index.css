@@ -92,12 +92,12 @@ html.dark .app-canvas {
   --tab-shadow: rgba(16, 125, 58, 0.22);
 }
 .app-canvas[data-tab="expenses"] {
-  --tab-bg-start: #e4f2ff;
-  --tab-bg-mid: #d4e8fe;
-  --tab-bg-end: #c4defc;
-  --tab-dot: rgba(37, 99, 235, 0.08);
-  --tab-border: #7fb8f2;
-  --tab-shadow: rgba(37, 99, 235, 0.2);
+  --tab-bg-start: #dcf7e4;
+  --tab-bg-mid: #c8f0d4;
+  --tab-bg-end: #b4e6c4;
+  --tab-dot: rgba(22, 163, 74, 0.09);
+  --tab-border: #6ec48b;
+  --tab-shadow: rgba(22, 163, 74, 0.22);
 }
 .app-canvas[data-tab="budgets"] {
   --tab-bg-start: #fef5de;
@@ -141,12 +141,12 @@ html.dark .app-canvas {
   --tab-shadow: rgba(34, 197, 94, 0.2);
 }
 html.dark .app-canvas[data-tab="expenses"] {
-  --tab-bg-start: #102b47;
-  --tab-bg-mid: #0b1f34;
-  --tab-bg-end: #081728;
-  --tab-dot: rgba(96, 165, 250, 0.07);
-  --tab-border: rgba(96, 165, 250, 0.26);
-  --tab-shadow: rgba(59, 130, 246, 0.2);
+  --tab-bg-start: #0f381e;
+  --tab-bg-mid: #0a2815;
+  --tab-bg-end: #071d0f;
+  --tab-dot: rgba(34, 197, 94, 0.08);
+  --tab-border: rgba(34, 197, 94, 0.28);
+  --tab-shadow: rgba(34, 197, 94, 0.22);
 }
 html.dark .app-canvas[data-tab="budgets"] {
   --tab-bg-start: #35270b;
