@@ -2,16 +2,19 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Eye,
+  ImagePlus,
   LogOut,
   RefreshCw,
   Search,
   Shield,
+  Sparkles,
   Trash2,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
 import { formatInr } from '../utils/format.ts';
+import { resolveCategoryVisual } from '../utils/categoryVisuals.ts';
 
 interface AdminStats {
   userCount: number;
@@ -83,6 +86,7 @@ export function AdminView() {
   const [catDrafts, setCatDrafts] = useState<Record<string, string>>({});
   const [newCatName, setNewCatName] = useState('');
   const [newCatEmoji, setNewCatEmoji] = useState('');
+  const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
   const [savingCat, setSavingCat] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -154,6 +158,29 @@ export function AdminView() {
     setAuthenticated(false);
     setStats(null);
     setUsers([]);
+  }
+
+  function handleSuggestEmoji(label: string) {
+    const cleaned = label.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+    if (!cleaned) return;
+    const visual = resolveCategoryVisual(cleaned, '#059669');
+    if (visual?.emoji) {
+      setNewCatEmoji(visual.emoji);
+      setNotice(`Suggested ${visual.emoji} for "${cleaned}". Click Apply emoji to save.`);
+    }
+  }
+
+  function handleImageUpload(file: File | null) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setUploadedPreview(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    const seed = newCatName.trim() || file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+    handleSuggestEmoji(seed);
   }
 
   async function handleSaveEmoji(categoryName: string, icon: string) {
@@ -530,16 +557,60 @@ export function AdminView() {
                 value={newCatEmoji}
                 onChange={(e) => setNewCatEmoji(e.target.value)}
                 placeholder="Emoji (e.g. 🍽️)"
-                className="w-full sm:w-36 h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-center"
+                className="w-full sm:w-32 h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm text-center"
               />
+              <button
+                type="button"
+                onClick={() => handleSuggestEmoji(newCatName)}
+                disabled={!newCatName.trim()}
+                className="h-10 px-3 rounded-xl border border-emerald-300 bg-white text-emerald-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 hover:bg-emerald-50 whitespace-nowrap"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>AI Suggest</span>
+              </button>
+              <label className="h-10 px-3 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:bg-slate-50 whitespace-nowrap">
+                <ImagePlus className="h-3.5 w-3.5" />
+                <span>Upload image</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    handleImageUpload(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
               <button
                 type="submit"
                 disabled={!newCatName.trim() || savingCat === newCatName}
-                className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold disabled:opacity-60"
+                className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold disabled:opacity-60 whitespace-nowrap"
               >
                 Apply emoji
               </button>
             </form>
+            {uploadedPreview && (
+              <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-white w-fit">
+                <img
+                  src={uploadedPreview}
+                  alt="Uploaded preview"
+                  className="h-10 w-10 rounded-lg object-cover border border-slate-200"
+                />
+                <div className="text-xs">
+                  <p className="font-medium text-slate-800">
+                    Converted to emoji: <span className="text-base ml-1">{newCatEmoji || '—'}</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setUploadedPreview(null)}
+                    className="text-slate-500 hover:text-slate-800 underline"
+                  >
+                    Clear preview
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap gap-1.5">
               {QUICK_EMOJIS.map((emoji) => (
                 <button
