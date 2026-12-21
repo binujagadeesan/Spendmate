@@ -7,6 +7,8 @@ import {
   BudgetModel,
   CategoryModel,
   ExpenseModel,
+  GroupExpenseModel,
+  GroupMemberModel,
   GroupModel,
   UserModel,
 } from '../models/index.ts';
@@ -216,6 +218,96 @@ adminRouter.patch('/categories/emoji', requireAdmin, async (req: Request, res: R
   } catch (err) {
     console.error('[admin/category-emoji]', (err as Error)?.message || err);
     res.status(500).json({ error: 'Could not update category emoji.' });
+  }
+});
+
+adminRouter.get('/users/:userId/details', requireAdmin, async (req: Request, res: Response) => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: 'Database is not connected.' });
+    return;
+  }
+  const { userId } = req.params;
+  try {
+    const user: any = await UserModel.findById(userId, { name: 1, email: 1, mobile: 1, createdAt: 1 }).lean();
+    if (!user) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    const [categories, expenses, groups] = await Promise.all([
+      CategoryModel.find({ userId }, { name: 1, color: 1 }).lean(),
+      ExpenseModel.find({ userId }).sort({ date: -1, createdAt: -1 }).lean(),
+      GroupModel.find({ createdBy: userId }).sort({ createdAt: -1 }).lean(),
+    ]);
+
+    const catMap = new Map<string, { name: string; color: string }>();
+    for (const c of categories as any[]) {
+      catMap.set(String(c._id), { name: String(c.name || 'Others'), color: String(c.color || '#64748B') });
+    }
+
+    const groupIds = (groups as any[]).map((g) => g._id);
+    const [memberCounts, groupExpAgg] = groupIds.length
+      ? await Promise.all([
+          GroupMemberModel.aggregate([
+            { $match: { groupId: { $in: groupIds } } },
+            { $group: { _id: '$groupId', count: { $sum: 1 } } },
+          ]),
+          GroupExpenseModel.aggregate([
+            { $match: { groupId: { $in: groupIds } } },
+            { $group: { _id: '$groupId', count: { $sum: 1 }, totalPaise: { $sum: '$amountPaise' } } },
+          ]),
+        ])
+      : [[], []];
+
+    const memberCountMap = new Map<string, number>();
+    for (const row of memberCounts) memberCountMap.set(String(row._id), Number(row.count || 0));
+    const groupExpMap = new Map<string, { count: number; totalPaise: number }>();
+    for (const row of groupExpAgg) {
+      groupExpMap.set(String(row._id), {
+        count: Number(row.count || 0),
+        totalPaise: Number(row.totalPaise || 0),
+      });
+    }
+
+    res.json({
+      user: {
+        id: String(user._id),
+        name: user.name,
+        email: user.email,
+        mobile: user.mobile || '',
+        createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : String(user.createdAt || ''),
+      },
+      expenses: (expenses as any[]).map((e) => {
+        const cat = catMap.get(String(e.categoryId)) || { name: 'Others', color: '#64748B' };
+        return {
+          id: String(e._id),
+          date: e.date,
+          description: e.description || '',
+          categoryName: cat.name,
+          categoryColor: cat.color,
+          paymentMethod: e.paymentMethod || '',
+          amountPaise: Number(e.amountPaise || 0),
+        };
+      }),
+      groups: (groups as any[]).map((g) => {
+        const gid = String(g._id);
+        const expInfo = groupExpMap.get(gid) || { count: 0, totalPaise: 0 };
+        return {
+          id: gid,
+          name: g.name,
+          category: g.category || 'General',
+          color: g.color || '#059669',
+          inviteCode: g.inviteCode || '',
+          memberCount: memberCountMap.get(gid) || 0,
+          expenseCount: expInfo.count,
+          totalSpendPaise: expInfo.totalPaise,
+          createdAt: g.createdAt instanceof Date ? g.createdAt.toISOString() : String(g.createdAt || ''),
+        };
+      }),
+    });
+  } catch (err) {
+    console.error('[admin/user-details]', (err as Error)?.message || err);
+    res.status(500).json({ error: 'Could not load user details.' });
   }
 });
 

@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Eye,
   LogOut,
   RefreshCw,
   Search,
@@ -8,6 +9,7 @@ import {
   Trash2,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { formatInr } from '../utils/format.ts';
 
@@ -35,6 +37,36 @@ interface AdminCategoryRow {
   count: number;
 }
 
+interface AdminUserDetail {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    mobile: string;
+    createdAt: string;
+  };
+  expenses: Array<{
+    id: string;
+    date: string;
+    description: string;
+    categoryName: string;
+    categoryColor: string;
+    paymentMethod: string;
+    amountPaise: number;
+  }>;
+  groups: Array<{
+    id: string;
+    name: string;
+    category: string;
+    color: string;
+    inviteCode: string;
+    memberCount: number;
+    expenseCount: number;
+    totalSpendPaise: number;
+    createdAt: string;
+  }>;
+}
+
 const QUICK_EMOJIS = ['🍽️', '☕', '🥤', '🚗', '🛍️', '🎬', '🏠', '⚡', '🩺', '💳', '🏋️', '🏨', '🍺', '🎂', '⛽', '✈️', '📱', '🎁', '💰', '📦'];
 
 export function AdminView() {
@@ -55,6 +87,8 @@ export function AdminView() {
   const [search, setSearch] = useState('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<AdminUserDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -146,6 +180,24 @@ export function AdminView() {
       setError('Network error while saving emoji.');
     } finally {
       setSavingCat(null);
+    }
+  }
+
+  async function handleViewUser(userId: string) {
+    setDetailLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/details`, { credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || 'Could not load user details.');
+        return;
+      }
+      setSelectedDetail(data as AdminUserDetail);
+    } catch {
+      setError('Network error while loading user details.');
+    } finally {
+      setDetailLoading(false);
     }
   }
 
@@ -420,15 +472,26 @@ export function AdminView() {
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmId(u.id)}
-                            aria-label={`Delete ${u.name}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Delete</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={detailLoading}
+                              onClick={() => handleViewUser(u.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmId(u.id)}
+                              aria-label={`Delete ${u.name}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -546,6 +609,118 @@ export function AdminView() {
           )}
         </div>
       </main>
+
+      {selectedDetail && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          onClick={() => setSelectedDetail(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[85vh] overflow-y-auto bg-white rounded-2xl border shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 theme-bar border-b px-5 py-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  {selectedDetail.user.name}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {selectedDetail.user.email}
+                  {selectedDetail.user.mobile ? ` · 📱 ${selectedDetail.user.mobile}` : ' · No phone number'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDetail(null)}
+                aria-label="Close"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-200/70"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-6">
+              {/* Groups Created */}
+              <div className="space-y-2.5">
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Groups created ({selectedDetail.groups.length})
+                </h3>
+                {selectedDetail.groups.length === 0 ? (
+                  <p className="text-sm text-slate-500">No groups created by this user.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {selectedDetail.groups.map((g) => (
+                      <div
+                        key={g.id}
+                        className="rounded-xl border border-slate-200 p-3.5 bg-white"
+                        style={{ borderLeftWidth: 4, borderLeftColor: g.color }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-semibold text-sm text-slate-900 truncate">{g.name}</p>
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            {g.category}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Code: <span className="font-mono font-semibold">{g.inviteCode}</span> · {g.memberCount} members · {g.expenseCount} bills
+                        </p>
+                        <p className="font-mono text-sm font-bold text-emerald-700 mt-1">
+                          {formatInr(g.totalSpendPaise)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Personal Expenses */}
+              <div className="space-y-2.5">
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Expenses ({selectedDetail.expenses.length})
+                </h3>
+                {selectedDetail.expenses.length === 0 ? (
+                  <p className="text-sm text-slate-500">No expenses recorded by this user.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-xs font-semibold">
+                          <th className="px-3 py-2.5">Date</th>
+                          <th className="px-3 py-2.5">Description</th>
+                          <th className="px-3 py-2.5">Category</th>
+                          <th className="px-3 py-2.5">Method</th>
+                          <th className="px-3 py-2.5 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/60">
+                        {selectedDetail.expenses.map((exp) => (
+                          <tr key={exp.id}>
+                            <td className="px-3 py-2 whitespace-nowrap font-mono text-xs">{exp.date}</td>
+                            <td className="px-3 py-2">{exp.description || '—'}</td>
+                            <td className="px-3 py-2 whitespace-nowrap">
+                              <span
+                                className="inline-block h-2 w-2 rounded-full mr-1.5"
+                                style={{ backgroundColor: exp.categoryColor }}
+                              />
+                              {exp.categoryName}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">{exp.paymentMethod}</td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold whitespace-nowrap">
+                              {formatInr(exp.amountPaise)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
