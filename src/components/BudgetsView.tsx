@@ -9,11 +9,18 @@ interface BudgetsViewProps {
   categories: Category[];
   onChanged: () => void;
   onCategoryCreated?: (category: Category) => void;
+  onCategoryDeleted?: (categoryId: string) => void;
 }
 
 const COLOR_OPTIONS = ['#059669', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#0F766E', '#DC2626', '#64748B'];
 
-export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreated }: BudgetsViewProps) {
+export function BudgetsView({
+  budgetData,
+  categories: _categories,
+  onChanged,
+  onCategoryCreated,
+  onCategoryDeleted,
+}: BudgetsViewProps) {
   const [editingCat, setEditingCat] = useState<CategoryBudgetSummary | null>(null);
   const [dailyInput, setDailyInput] = useState('');
   const [monthlyInput, setMonthlyInput] = useState('');
@@ -23,10 +30,14 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
   const [newCatColor, setNewCatColor] = useState('#059669');
   const [creatingCat, setCreatingCat] = useState(false);
 
+  const [deleteTarget, setDeleteTarget] = useState<{
+    categoryId: string;
+    categoryName: string;
+  } | null>(null);
+  const [deletingCat, setDeletingCat] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const defaultMap = new Map(categories.map((c) => [c.id, c.isDefault]));
 
   function openEditBudget(summary: CategoryBudgetSummary) {
     setError(null);
@@ -85,15 +96,25 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
     }
   }
 
-  async function handleDeleteCategory(categoryId: string, name: string) {
+  async function handleConfirmDeleteCategory() {
+    if (!deleteTarget) return;
     setError(null);
     setNotice(null);
+    setDeletingCat(true);
     try {
-      await apiRequest(`/categories/${categoryId}`, { method: 'DELETE' });
-      setNotice(`Deleted category "${name}".`);
-      onChanged();
+      await apiRequest(`/categories/${deleteTarget.categoryId}`, { method: 'DELETE' });
+      const { categoryId, categoryName } = deleteTarget;
+      setDeleteTarget(null);
+      setNotice(`Deleted category "${categoryName}".`);
+      if (onCategoryDeleted) {
+        onCategoryDeleted(categoryId);
+      } else {
+        onChanged();
+      }
     } catch (err) {
       setError((err as Error).message || 'Could not delete category.');
+    } finally {
+      setDeletingCat(false);
     }
   }
 
@@ -214,7 +235,6 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
         {summaries.map((item) => {
           const isOver = item.dailyStatus === 'over' || item.monthlyStatus === 'over';
           const isWithin = !isOver && (item.dailyStatus === 'within' || item.monthlyStatus === 'within');
-          const isDefault = defaultMap.get(item.categoryId) ?? true;
           const dailyPct = item.dailyLimitPaise
             ? Math.min(100, Math.round((item.todaySpentPaise / item.dailyLimitPaise) * 100))
             : 0;
@@ -259,7 +279,7 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => openEditBudget(item)}
@@ -267,16 +287,22 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
                   >
                     Set limit
                   </button>
-                  {!isDefault && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCategory(item.categoryId, item.categoryName)}
-                      aria-label={`Delete ${item.categoryName}`}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-red-600 dark:hover:text-red-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setDeleteTarget({
+                        categoryId: item.categoryId,
+                        categoryName: item.categoryName,
+                      });
+                    }}
+                    aria-label={`Delete ${item.categoryName}`}
+                    title={`Delete ${item.categoryName}`}
+                    className="h-8 w-8 rounded-lg border border-transparent flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
 
@@ -330,6 +356,47 @@ export function BudgetsView({ budgetData, categories, onChanged, onCategoryCreat
           );
         })}
       </div>
+
+      {/* Delete Category Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                Delete category?
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Are you sure you want to delete <strong>{deleteTarget.categoryName}</strong>? Categories with existing expenses cannot be deleted until those expenses are removed or moved.
+              </p>
+            </div>
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setError(null);
+                }}
+                className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingCat}
+                onClick={handleConfirmDeleteCategory}
+                className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-semibold"
+              >
+                {deletingCat ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Budget Modal */}
       {editingCat && (

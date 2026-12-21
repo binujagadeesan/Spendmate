@@ -27,6 +27,7 @@ export interface UserRecord {
   passwordHash: string;
   currency: string;
   theme: 'light' | 'dark';
+  hiddenDefaultCategories?: string[];
   resetTokenHash?: string | null;
   resetTokenExpiresAt?: string | null;
   createdAt: string;

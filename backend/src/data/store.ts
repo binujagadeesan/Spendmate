@@ -138,6 +138,9 @@ function mapUser(doc: any): UserRecord {
     passwordHash: doc.passwordHash,
     currency: doc.currency || 'INR',
     theme: doc.theme === 'dark' ? 'dark' : 'light',
+    hiddenDefaultCategories: Array.isArray(doc.hiddenDefaultCategories)
+      ? doc.hiddenDefaultCategories.map((s: unknown) => String(s).trim().toLowerCase())
+      : [],
     resetTokenHash: doc.resetTokenHash || null,
     resetTokenExpiresAt: doc.resetTokenExpiresAt ? toIso(doc.resetTokenExpiresAt) : null,
     createdAt: toIso(doc.createdAt),
@@ -372,9 +375,24 @@ export const store = {
       list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
     if (useMongo()) {
-      const existingDocs = await CategoryModel.find({ userId }).lean();
+      const [existingDocs, userDoc] = await Promise.all([
+        CategoryModel.find({ userId }).lean(),
+        isValidObjectId(userId)
+          ? UserModel.findById(userId, { hiddenDefaultCategories: 1 }).lean()
+          : Promise.resolve(null),
+      ]);
+      const hidden = new Set(
+        Array.isArray((userDoc as any)?.hiddenDefaultCategories)
+          ? (userDoc as any).hiddenDefaultCategories.map((n: unknown) =>
+              String(n).trim().toLowerCase()
+            )
+          : []
+      );
       const existingNames = new Set(existingDocs.map((d: any) => String(d.name).trim().toLowerCase()));
-      const missing = DEFAULT_CATEGORIES.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
+      const missing = DEFAULT_CATEGORIES.filter((c) => {
+        const key = c.name.trim().toLowerCase();
+        return !existingNames.has(key) && !hidden.has(key);
+      });
       if (missing.length > 0) {
         try {
           await CategoryModel.insertMany(
@@ -400,9 +418,16 @@ export const store = {
       return sortByName(existingDocs.map(mapCategory));
     }
     const db = loadLocalDb();
+    const localUser = db.users.find((u) => u.id === userId);
+    const hidden = new Set(
+      (localUser?.hiddenDefaultCategories || []).map((n) => n.trim().toLowerCase())
+    );
     const userCategories = db.categories.filter((c) => c.userId === userId);
     const existingNames = new Set(userCategories.map((c) => c.name.trim().toLowerCase()));
-    const missing = DEFAULT_CATEGORIES.filter((c) => !existingNames.has(c.name.trim().toLowerCase()));
+    const missing = DEFAULT_CATEGORIES.filter((c) => {
+      const key = c.name.trim().toLowerCase();
+      return !existingNames.has(key) && !hidden.has(key);
+    });
     if (missing.length > 0) {
       const now = new Date().toISOString();
       for (const c of missing) {
@@ -432,16 +457,27 @@ export const store = {
 
   async createCategory(userId: string, name: string, color: string): Promise<CategoryRecord> {
     const trimmed = name.trim();
+    const key = trimmed.toLowerCase();
     if (useMongo()) {
       const doc = await CategoryModel.create({ userId, name: trimmed, color, isDefault: false });
+      if (isValidObjectId(userId)) {
+        await UserModel.updateOne(
+          { _id: userId },
+          { $pull: { hiddenDefaultCategories: key } }
+        );
+      }
       return mapCategory(doc);
     }
     const db = loadLocalDb();
     const exists = db.categories.some(
-      (c) => c.userId === userId && c.name.toLowerCase() === trimmed.toLowerCase()
+      (c) => c.userId === userId && c.name.toLowerCase() === key
     );
     if (exists) {
       throw new Error('DUPLICATE_CATEGORY');
+    }
+    const localUser = db.users.find((u) => u.id === userId);
+    if (localUser?.hiddenDefaultCategories?.includes(key)) {
+      localUser.hiddenDefaultCategories = localUser.hiddenDefaultCategories.filter((n) => n !== key);
     }
     const cat: CategoryRecord = {
       id: generateId(),
@@ -461,20 +497,33 @@ export const store = {
       if (!isValidObjectId(categoryId)) return 'not_found';
       const cat = await CategoryModel.findOne({ _id: categoryId, userId }).lean();
       if (!cat) return 'not_found';
-      if ((cat as any).isDefault) return 'default';
       const inUse = await ExpenseModel.exists({ userId, categoryId });
       if (inUse) return 'in_use';
       await BudgetModel.deleteMany({ userId, categoryId });
       await CategoryModel.deleteOne({ _id: categoryId, userId });
+      if ((cat as any).isDefault && isValidObjectId(userId)) {
+        await UserModel.updateOne(
+          { _id: userId },
+          { $addToSet: { hiddenDefaultCategories: String((cat as any).name).trim().toLowerCase() } }
+        );
+      }
       return 'deleted';
     }
     const db = loadLocalDb();
     const cat = db.categories.find((c) => c.id === categoryId && c.userId === userId);
     if (!cat) return 'not_found';
-    if (cat.isDefault) return 'default';
     if (db.expenses.some((e) => e.userId === userId && e.categoryId === categoryId)) return 'in_use';
     db.budgets = db.budgets.filter((b) => !(b.userId === userId && b.categoryId === categoryId));
     db.categories = db.categories.filter((c) => !(c.id === categoryId && c.userId === userId));
+    if (cat.isDefault) {
+      const localUser = db.users.find((u) => u.id === userId);
+      if (localUser) {
+        const key = cat.name.trim().toLowerCase();
+        const set = new Set(localUser.hiddenDefaultCategories || []);
+        set.add(key);
+        localUser.hiddenDefaultCategories = Array.from(set);
+      }
+    }
     persistLocalDb(db);
     return 'deleted';
   },

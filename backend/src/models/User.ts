@@ -7,6 +7,7 @@ const UserSchema = new Schema(
     passwordHash: { type: String, required: true },
     currency: { type: String, default: 'INR' },
     theme: { type: String, enum: ['light', 'dark'], default: 'light' },
+    hiddenDefaultCategories: { type: [String], default: [] },
     resetTokenHash: { type: String, default: null },
     resetTokenExpiresAt: { type: Date, default: null },
   },

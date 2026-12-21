@@ -187,6 +187,22 @@ function SpendMateShell() {
     [refreshAll]
   );
 
+  const handleCategoryDeleted = useCallback(
+    (categoryId: string) => {
+      setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+      setBudgetData((prev) =>
+        prev
+          ? {
+              ...prev,
+              summaries: prev.summaries.filter((s) => s.categoryId !== categoryId),
+            }
+          : prev
+      );
+      refreshAll();
+    },
+    [refreshAll]
+  );
+
   useEffect(() => {
     if (user) {
       try {
@@ -437,6 +453,7 @@ function SpendMateShell() {
               categories={categories}
               onChanged={refreshAll}
               onCategoryCreated={handleCategoryCreated}
+              onCategoryDeleted={handleCategoryDeleted}
             />
           )}
 
