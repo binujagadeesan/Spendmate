@@ -65,10 +65,14 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isAdminConfigured(): boolean {
+  return Boolean((env.adminUsername && env.adminPassword) || env.adminKey);
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  if (!env.adminKey) {
+  if (!isAdminConfigured()) {
     res.status(503).json({
-      error: 'Admin access is not configured yet. Set ADMIN_KEY in Vercel environment variables.',
+      error: 'Admin access is not configured yet. Set ADMIN_USERNAME and ADMIN_PASSWORD in Vercel environment variables.',
     });
     return;
   }
@@ -90,15 +94,26 @@ function requireAdmin(req: Request, res: Response, next: NextFunction): void {
 }
 
 adminRouter.post('/login', (req: Request, res: Response) => {
-  if (!env.adminKey) {
+  if (!isAdminConfigured()) {
     res.status(503).json({
-      error: 'Admin access is not configured yet. Add ADMIN_KEY in Vercel environment variables and redeploy.',
+      error: 'Admin access is not configured yet. Add ADMIN_USERNAME and ADMIN_PASSWORD in Vercel environment variables and redeploy.',
     });
     return;
   }
-  const key = String(req.body?.key || '').trim();
-  if (!key || !timingSafeEqualStr(key, env.adminKey)) {
-    res.status(401).json({ error: 'Invalid admin key.' });
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password ?? req.body?.key ?? '').trim();
+
+  let valid = false;
+  if (env.adminUsername && env.adminPassword) {
+    const userOk = timingSafeEqualStr(username, env.adminUsername);
+    const passOk = timingSafeEqualStr(password, env.adminPassword);
+    valid = userOk && passOk;
+  } else if (env.adminKey && password) {
+    valid = timingSafeEqualStr(password, env.adminKey);
+  }
+
+  if (!valid) {
+    res.status(401).json({ error: 'Invalid username or password.' });
     return;
   }
   const token = jwt.sign({ role: 'admin' }, env.jwtSecret, { expiresIn: '24h' });

@@ -31,7 +31,8 @@ interface AdminUserRow {
 export function AdminView() {
   const [authenticated, setAuthenticated] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [adminKey, setAdminKey] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -78,14 +79,14 @@ export function AdminView() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ key: adminKey.trim() }),
+        body: JSON.stringify({ username: username.trim(), password }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || 'Invalid admin key.');
+        setError(data?.error || 'Invalid username or password.');
         return;
       }
-      setAdminKey('');
+      setPassword('');
       await loadOverview();
     } catch {
       setError('Network error. Please try again.');
@@ -155,7 +156,7 @@ export function AdminView() {
             </div>
             <div>
               <h1 className="font-display text-xl font-bold text-slate-900">SpendMate Admin</h1>
-              <p className="text-xs text-slate-600">Enter your admin key to manage users.</p>
+              <p className="text-xs text-slate-600">Sign in with your admin username and password.</p>
             </div>
           </div>
 
@@ -170,16 +171,32 @@ export function AdminView() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="admin-key" className="block text-sm font-medium text-slate-700">
-                Admin key
+              <label htmlFor="admin-username" className="block text-sm font-medium text-slate-700">
+                Username
               </label>
               <input
-                id="admin-key"
+                id="admin-username"
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter admin username"
+                className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="admin-password" className="block text-sm font-medium text-slate-700">
+                Password
+              </label>
+              <input
+                id="admin-password"
                 type="password"
                 required
-                value={adminKey}
-                onChange={(e) => setAdminKey(e.target.value)}
-                placeholder="Enter ADMIN_KEY"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter admin password"
                 className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
               />
             </div>
