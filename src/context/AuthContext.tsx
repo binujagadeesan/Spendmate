@@ -1,12 +1,19 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, setAuthToken } from '../api/client.ts';
 import { BootstrapResponse, User } from '../types.ts';
+import {
+  AppThemeId,
+  readStoredAppTheme,
+  writeStoredAppTheme,
+} from '../utils/themes.ts';
 import { getCurrentMonthStr, getLocalTodayStr } from '../utils/format.ts';
 
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   theme: 'light' | 'dark';
+  appTheme: AppThemeId;
+  setAppTheme: (id: AppThemeId) => void;
   restoring: boolean;
   initialBootstrap: BootstrapResponse | null;
   clearInitialBootstrap: () => void;
@@ -25,21 +32,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [restoring, setRestoring] = useState(true);
   const [initialBootstrap, setInitialBootstrap] = useState<BootstrapResponse | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [appTheme, setAppThemeState] = useState<AppThemeId>(readStoredAppTheme);
 
   useEffect(() => {
     const root = document.documentElement;
-    root.removeAttribute('data-bg-theme');
-    try {
-      localStorage.removeItem('spendmate_bg_theme');
-    } catch {
-      // ignore storage errors
-    }
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', appTheme);
+    writeStoredAppTheme(appTheme);
+  }, [appTheme]);
+
+  const setAppTheme = useCallback((id: AppThemeId) => {
+    setAppThemeState(id);
+  }, []);
 
   // Restore session + initial dashboard/expenses/categories/budgets in ONE request on page refresh.
   useEffect(() => {
@@ -149,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         token,
         theme,
+        appTheme,
+        setAppTheme,
         restoring,
         initialBootstrap,
         clearInitialBootstrap,

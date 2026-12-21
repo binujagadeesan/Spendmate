@@ -50,7 +50,7 @@ export function AuthScreen() {
       {/* Compact Top Bar */}
       <header className="flex items-center justify-between px-6 py-4 max-w-6xl w-full mx-auto">
         <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="h-9 w-9 rounded-xl theme-badge flex items-center justify-center shrink-0 shadow-xs">
             <Wallet className="h-5 w-5" strokeWidth={2} />
           </div>
           <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
@@ -73,7 +73,7 @@ export function AuthScreen() {
           {/* Editorial Overview (Desktop Left) */}
           <div className="hidden lg:block lg:col-span-6 space-y-8">
             <div className="space-y-4">
-              <p className="text-sm font-medium text-sky-700 dark:text-sky-400">
+              <p className="text-sm font-medium theme-text">
                 Personal & group finance in INR
               </p>
               <h1 className="font-display text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight [text-wrap:balance]">
@@ -267,7 +267,7 @@ export function AuthScreen() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-11 rounded-xl theme-btn disabled:opacity-60 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
                 >
                   <span>
                     {loading

@@ -163,7 +163,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={onAddExpense}
-            className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
+            className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs"
           >
             <Plus className="h-4 w-4" />
             <span>Add expense</span>
@@ -234,7 +234,7 @@ export function DashboardView({
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Cumulative through {formatShortDate(selectedDate)}
           </p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-sky-700 dark:text-sky-400">
+          <p className="font-mono tabular-nums text-2xl font-semibold theme-text">
             {formatInr(data.snapshot.cumulativeThroughSelectedPaise)}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -294,7 +294,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('expenses')}
-              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline flex items-center gap-1 whitespace-nowrap"
+              className="text-xs font-medium theme-text hover:underline flex items-center gap-1 whitespace-nowrap"
             >
               <span>View ledger</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -367,7 +367,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('budgets')}
-              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
+              className="text-xs font-medium theme-text hover:underline whitespace-nowrap"
             >
               Budgets
             </button>
@@ -454,7 +454,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => (onOpenComparison ? onOpenComparison() : onNavigate('reports'))}
-                className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                className="text-xs font-medium theme-text hover:underline inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <span>Detailed comparison</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -638,7 +638,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('expenses')}
-              className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
+              className="text-xs font-medium theme-text hover:underline whitespace-nowrap"
             >
               See all
             </button>
@@ -680,7 +680,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('groups')}
-                className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
+                className="text-xs font-medium theme-text hover:underline whitespace-nowrap"
               >
                 Open
               </button>

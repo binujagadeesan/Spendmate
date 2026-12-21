@@ -77,37 +77,195 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Ocean Blue design system — soft blue gradient canvas & clean white cards */
+/* ============================================================================
+ * SpendMate Theme System (6 palettes, light & dark modes, pure CSS variables)
+ * ============================================================================ */
+:root,
+html[data-theme="ocean"] {
+  --canvas-bg: #eef6ff;
+  --canvas-gradient: linear-gradient(145deg, #f4f9ff 0%, #e8f3ff 50%, #dcebff 100%);
+  --canvas-bg-dark: #061224;
+  --canvas-gradient-dark: linear-gradient(145deg, #061224 0%, #0b1f3d 52%, #07162d 100%);
+  --surface-dark: #0d1d35;
+  --card-border: #dbeafe;
+  --card-border-dark: rgba(56, 189, 248, 0.2);
+  --card-shadow: 0 1px 2px rgba(12, 74, 110, 0.04), 0 8px 24px -14px rgba(2, 132, 199, 0.16);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(14, 165, 233, 0.25);
+  --accent: #0284c7;
+  --accent-2: #2563eb;
+  --accent-hover: #0369a1;
+  --accent-soft: #e0f2fe;
+  --accent-soft-dark: rgba(2, 132, 199, 0.22);
+  --accent-text: #0369a1;
+  --accent-text-dark: #7dd3fc;
+  --accent-ring: rgba(2, 132, 199, 0.2);
+}
+
+html[data-theme="emerald"] {
+  --canvas-bg: #eefbf5;
+  --canvas-gradient: linear-gradient(145deg, #f2fcf8 0%, #e6f9f0 50%, #d6f5e7 100%);
+  --canvas-bg-dark: #051b14;
+  --canvas-gradient-dark: linear-gradient(145deg, #051b14 0%, #08291e 52%, #041510 100%);
+  --surface-dark: #0b241c;
+  --card-border: #d1fae5;
+  --card-border-dark: rgba(52, 211, 153, 0.2);
+  --card-shadow: 0 1px 2px rgba(6, 78, 59, 0.04), 0 8px 24px -14px rgba(5, 150, 105, 0.16);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(16, 185, 129, 0.24);
+  --accent: #059669;
+  --accent-2: #0d9488;
+  --accent-hover: #047857;
+  --accent-soft: #d1fae5;
+  --accent-soft-dark: rgba(5, 150, 105, 0.22);
+  --accent-text: #047857;
+  --accent-text-dark: #6ee7b7;
+  --accent-ring: rgba(5, 150, 105, 0.2);
+}
+
+html[data-theme="indigo"] {
+  --canvas-bg: #f1f3ff;
+  --canvas-gradient: linear-gradient(145deg, #f5f6ff 0%, #ebeeff 50%, #e0e5ff 100%);
+  --canvas-bg-dark: #0b0f26;
+  --canvas-gradient-dark: linear-gradient(145deg, #0b0f26 0%, #141a3d 52%, #090c1f 100%);
+  --surface-dark: #131836;
+  --card-border: #e0e7ff;
+  --card-border-dark: rgba(129, 140, 248, 0.22);
+  --card-shadow: 0 1px 2px rgba(49, 46, 129, 0.04), 0 8px 24px -14px rgba(79, 70, 229, 0.16);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(99, 102, 241, 0.26);
+  --accent: #4f46e5;
+  --accent-2: #2563eb;
+  --accent-hover: #4338ca;
+  --accent-soft: #e0e7ff;
+  --accent-soft-dark: rgba(79, 70, 229, 0.24);
+  --accent-text: #4338ca;
+  --accent-text-dark: #a5b4fc;
+  --accent-ring: rgba(79, 70, 229, 0.2);
+}
+
+html[data-theme="violet"] {
+  --canvas-bg: #f5f0ff;
+  --canvas-gradient: linear-gradient(145deg, #f9f5ff 0%, #f1ebff 50%, #e9dffe 100%);
+  --canvas-bg-dark: #160a29;
+  --canvas-gradient-dark: linear-gradient(145deg, #160a29 0%, #20103b 52%, #120822 100%);
+  --surface-dark: #1d0f33;
+  --card-border: #ede9fe;
+  --card-border-dark: rgba(167, 139, 250, 0.22);
+  --card-shadow: 0 1px 2px rgba(76, 29, 149, 0.04), 0 8px 24px -14px rgba(124, 58, 237, 0.16);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(139, 92, 246, 0.26);
+  --accent: #7c3aed;
+  --accent-2: #6366f1;
+  --accent-hover: #6d28d9;
+  --accent-soft: #ede9fe;
+  --accent-soft-dark: rgba(124, 58, 237, 0.24);
+  --accent-text: #6d28d9;
+  --accent-text-dark: #c4b5fd;
+  --accent-ring: rgba(124, 58, 237, 0.2);
+}
+
+html[data-theme="amber"] {
+  --canvas-bg: #fff7eb;
+  --canvas-gradient: linear-gradient(145deg, #fffbf5 0%, #fff3e0 50%, #fde8cc 100%);
+  --canvas-bg-dark: #1e1308;
+  --canvas-gradient-dark: linear-gradient(145deg, #1e1308 0%, #2c1c0b 52%, #170f06 100%);
+  --surface-dark: #26180a;
+  --card-border: #fde68a;
+  --card-border-dark: rgba(251, 191, 36, 0.2);
+  --card-shadow: 0 1px 2px rgba(120, 53, 15, 0.04), 0 8px 24px -14px rgba(217, 119, 6, 0.18);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(245, 158, 11, 0.22);
+  --accent: #d97706;
+  --accent-2: #ea580c;
+  --accent-hover: #b45309;
+  --accent-soft: #fef3c7;
+  --accent-soft-dark: rgba(217, 119, 6, 0.24);
+  --accent-text: #b45309;
+  --accent-text-dark: #fcd34d;
+  --accent-ring: rgba(217, 119, 6, 0.22);
+}
+
+html[data-theme="rose"] {
+  --canvas-bg: #fff0f4;
+  --canvas-gradient: linear-gradient(145deg, #fff5f7 0%, #ffeaee 50%, #fddae2 100%);
+  --canvas-bg-dark: #210912;
+  --canvas-gradient-dark: linear-gradient(145deg, #210912 0%, #300d1b 52%, #19070e 100%);
+  --surface-dark: #2a0d18;
+  --card-border: #fecdd3;
+  --card-border-dark: rgba(251, 113, 133, 0.22);
+  --card-shadow: 0 1px 2px rgba(136, 19, 55, 0.04), 0 8px 24px -14px rgba(225, 29, 72, 0.16);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(244, 63, 94, 0.24);
+  --accent: #e11d48;
+  --accent-2: #db2777;
+  --accent-hover: #be123c;
+  --accent-soft: #ffe4e6;
+  --accent-soft-dark: rgba(225, 29, 72, 0.24);
+  --accent-text: #be123c;
+  --accent-text-dark: #fda4af;
+  --accent-ring: rgba(225, 29, 72, 0.2);
+}
+
+/* Soft gradient canvas & clean white cards */
 .app-canvas {
-  background-color: #eef6ff;
-  background-image: linear-gradient(145deg, #f4f9ff 0%, #e8f3ff 48%, #dcebff 100%);
+  background-color: var(--canvas-bg);
+  background-image: var(--canvas-gradient);
   background-attachment: fixed;
 }
 
 html.dark .app-canvas {
-  background-color: #061224;
-  background-image: linear-gradient(145deg, #061224 0%, #0b1f3d 52%, #07162d 100%);
+  background-color: var(--canvas-bg-dark);
+  background-image: var(--canvas-gradient-dark);
   background-attachment: fixed;
 }
 
-/* Clean white cards with subtle ocean-blue borders and soft shadows */
 .app-canvas .bg-white.rounded-2xl.border,
 .app-canvas .bg-white.rounded-xl.border,
 .app-canvas aside {
-  border-color: #dbeafe;
-  box-shadow:
-    0 1px 2px rgba(12, 74, 110, 0.04),
-    0 8px 24px -14px rgba(2, 132, 199, 0.16);
+  border-color: var(--card-border);
+  box-shadow: var(--card-shadow);
 }
 
 html.dark .app-canvas .bg-white.rounded-2xl.border,
 html.dark .app-canvas .bg-white.rounded-xl.border,
 html.dark .app-canvas aside {
-  background-color: #0d1d35;
-  border-color: rgba(56, 189, 248, 0.18);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.35),
-    0 10px 28px -16px rgba(14, 165, 233, 0.25);
+  background-color: var(--surface-dark);
+  border-color: var(--card-border-dark);
+  box-shadow: var(--card-shadow-dark);
+}
+
+/* Theme-aware primary accents */
+.theme-badge {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #ffffff;
+}
+
+.theme-btn {
+  background-color: var(--accent);
+  color: #ffffff;
+}
+.theme-btn:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.theme-nav-active {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+html.dark .theme-nav-active {
+  background-color: var(--accent-soft-dark);
+  color: var(--accent-text-dark);
+}
+
+.theme-text {
+  color: var(--accent-text);
+}
+html.dark .theme-text {
+  color: var(--accent-text-dark);
+}
+
+.theme-bar {
+  background-color: var(--surface-dark);
+  border-color: var(--card-border-dark);
+}
+html:not(.dark) .theme-bar {
+  background-color: #ffffff;
+  border-color: var(--card-border);
 }
 
 /* Subtle desktop-only hover elevation for interactive cards */
@@ -115,16 +273,16 @@ html.dark .app-canvas aside {
   .app-canvas [role="button"].rounded-2xl:hover,
   .app-canvas button.rounded-xl.border:hover {
     box-shadow:
-      0 2px 6px rgba(12, 74, 110, 0.08),
-      0 12px 28px -12px rgba(2, 132, 199, 0.22);
+      0 2px 6px rgba(15, 23, 42, 0.08),
+      0 12px 28px -12px var(--accent-ring);
   }
 }
 
-/* Focus ring harmony in Ocean Blue */
+/* Focus ring harmony */
 .app-canvas input:focus,
 .app-canvas select:focus,
 .app-canvas textarea:focus {
   outline: none;
-  border-color: #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }

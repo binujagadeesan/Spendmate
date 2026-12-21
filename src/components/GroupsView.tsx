@@ -583,7 +583,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
                 setNewGroupColor(GROUP_COLORS[groups.length % GROUP_COLORS.length]);
                 setShowCreateGroup(true);
               }}
-              className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>New group</span>
@@ -701,7 +701,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
             <button
               type="button"
               onClick={() => setShowCreateGroup(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl theme-btn text-sm font-semibold"
             >
               <Plus className="h-4 w-4" />
               <span>Create first group</span>
@@ -967,7 +967,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
                 <button type="button" onClick={() => setShowCreateGroup(false)} className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
                   Cancel
                 </button>
-                <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+                <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl theme-btn text-sm font-semibold">
                   {submitting ? 'Creating...' : 'Create'}
                 </button>
               </div>
@@ -996,7 +996,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
                 <button type="button" onClick={() => setShowJoinGroup(false)} className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
                   Cancel
                 </button>
-                <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+                <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl theme-btn text-sm font-semibold">
                   {submitting ? 'Joining...' : 'Join'}
                 </button>
               </div>
@@ -1156,7 +1156,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
             <button
               type="button"
               onClick={openAddExpense}
-              className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-10 px-4 rounded-xl theme-btn text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               <span>Add bill</span>
@@ -1962,7 +1962,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               <button type="button" onClick={() => setShowEditGroup(false)} className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
                 Cancel
               </button>
-              <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+              <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl theme-btn text-sm font-semibold">
                 {submitting ? 'Saving...' : 'Save changes'}
               </button>
             </div>
@@ -2043,7 +2043,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               <button type="button" onClick={() => setShowAddMember(false)} className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium">
                 Cancel
               </button>
-              <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+              <button type="submit" disabled={submitting} className="flex-1 h-10 rounded-xl theme-btn text-sm font-semibold">
                 {submitting ? 'Adding...' : 'Add member'}
               </button>
             </div>
@@ -2210,7 +2210,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               >
                 Cancel
               </button>
-              <button type="submit" disabled={submitting} className="flex-1 h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">
+              <button type="submit" disabled={submitting} className="flex-1 h-11 rounded-xl theme-btn text-sm font-semibold">
                 {submitting ? 'Saving...' : editingExpense ? 'Save changes' : 'Save bill'}
               </button>
             </div>
@@ -2348,7 +2348,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
               <button
                 type="submit"
                 disabled={submitting || (payMode === 'verified' && !payConfirmed)}
-                className="flex-1 h-11 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-semibold"
+                className="flex-1 h-11 rounded-xl theme-btn disabled:opacity-50 text-sm font-semibold"
               >
                 {submitting ? 'Saving...' : payMode === 'verified' ? 'Verify & record' : 'Submit claim'}
               </button>

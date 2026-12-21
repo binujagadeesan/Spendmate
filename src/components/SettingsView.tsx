@@ -2,9 +2,10 @@ import { FormEvent, useState } from 'react';
 import { Check, LogOut, Moon, Sun } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import { APP_THEMES } from '../utils/themes.ts';
 
 export function SettingsView() {
-  const { user, theme, toggleTheme, updateProfile, logout } = useAuth();
+  const { user, theme, appTheme, setAppTheme, toggleTheme, updateProfile, logout } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -99,7 +100,7 @@ export function SettingsView() {
         <button
           type="submit"
           disabled={saving}
-          className="px-4 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-xs"
+          className="px-4 h-10 rounded-xl theme-btn text-sm font-semibold shadow-xs"
         >
           Save profile
         </button>
@@ -126,27 +127,62 @@ export function SettingsView() {
           </button>
         </div>
 
-        <div className="pt-4 border-t border-sky-100 dark:border-slate-800 flex items-center gap-3.5">
-          <div
-            className="h-12 w-20 rounded-xl border border-sky-200 dark:border-sky-800/70 shrink-0"
-            style={{
-              background:
-                theme === 'dark'
-                  ? 'linear-gradient(145deg, #061224 0%, #0b1f3d 52%, #07162d 100%)'
-                  : 'linear-gradient(145deg, #f4f9ff 0%, #e8f3ff 48%, #dcebff 100%)',
-            }}
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">Ocean Blue</p>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[10px] font-semibold">
-                <Check className="h-2.5 w-2.5" />
-                Active
-              </span>
-            </div>
+        <div className="pt-4 border-t border-slate-200/70 dark:border-slate-800 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Color themes
+            </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Soft blue gradient canvas with clean white cards and subtle shadows.
+              Choose a full color palette & soft gradient background (adapts to light and dark mode).
             </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {APP_THEMES.map((opt) => {
+              const active = appTheme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setAppTheme(opt.id)}
+                  className={`text-left rounded-xl border p-2.5 space-y-2 transition-all ${
+                    active
+                      ? 'border-slate-900 dark:border-white ring-2 ring-offset-1 ring-slate-900/15 dark:ring-white/25'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500'
+                  }`}
+                >
+                  <div
+                    className="h-14 w-full rounded-lg border border-black/5 dark:border-white/10 p-2 flex flex-col justify-between"
+                    style={{
+                      background: theme === 'dark' ? opt.darkGradient : opt.lightGradient,
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="h-4 w-4 rounded-full shadow-xs"
+                        style={{ backgroundColor: opt.accent }}
+                      />
+                      {active && (
+                        <span
+                          className="h-5 w-5 rounded-full text-white flex items-center justify-center shadow-xs"
+                          style={{ backgroundColor: opt.accent }}
+                        >
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-2.5 w-3/4 rounded bg-white/90 dark:bg-slate-900/80 shadow-2xs" />
+                  </div>
+                  <div className="px-0.5">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">
+                      {opt.label}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                      {opt.description}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
