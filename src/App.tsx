@@ -367,7 +367,7 @@ function SpendMateShell() {
   }
 
   return (
-    <div className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex">
+    <div data-tab={activeTab} className="min-h-screen app-canvas text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Left Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r theme-bar z-30">
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-200/70 dark:border-slate-800/80 shrink-0">
