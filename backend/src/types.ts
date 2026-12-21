@@ -38,6 +38,7 @@ export interface CategoryRecord {
   userId: string;
   name: string;
   color: string;
+  icon?: string;
   isDefault: boolean;
   createdAt: string;
 }

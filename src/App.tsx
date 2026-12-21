@@ -215,6 +215,40 @@ function SpendMateShell() {
     [refreshAll]
   );
 
+  const handleCategoryUpdated = useCallback(
+    (category: Category) => {
+      setCategories((prev) =>
+        prev
+          .map((c) => (c.id === category.id ? category : c))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+      );
+      setBudgetData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          summaries: prev.summaries
+            .map((s) =>
+              s.categoryId === category.id
+                ? { ...s, categoryName: category.name, categoryColor: category.color }
+                : s
+            )
+            .sort((a, b) =>
+              a.categoryName.localeCompare(b.categoryName, undefined, { sensitivity: 'base' })
+            ),
+        };
+      });
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.categoryId === category.id
+            ? { ...e, categoryName: category.name, categoryColor: category.color }
+            : e
+        )
+      );
+      refreshAll();
+    },
+    [refreshAll]
+  );
+
   const handleCategoryDeleted = useCallback(
     (categoryId: string) => {
       setCategories((prev) => prev.filter((c) => c.id !== categoryId));
@@ -489,6 +523,7 @@ function SpendMateShell() {
                 categories={categories}
                 onChanged={refreshAll}
                 onCategoryCreated={handleCategoryCreated}
+                onCategoryUpdated={handleCategoryUpdated}
                 onCategoryDeleted={handleCategoryDeleted}
               />
             </div>

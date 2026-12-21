@@ -1,7 +1,12 @@
 import { FormEvent, useState } from 'react';
-import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { BudgetResponse, Category, CategoryBudgetSummary } from '../types.ts';
+import {
+  CATEGORY_ICON_OPTIONS,
+  resolveCategoryEmoji,
+  resolveCategoryVisual,
+} from '../utils/categoryVisuals.ts';
 import { formatInr, formatMonthLabel, formatShortDate, paiseToRupeesInput } from '../utils/format.ts';
 
 interface BudgetsViewProps {
@@ -9,6 +14,7 @@ interface BudgetsViewProps {
   categories: Category[];
   onChanged: () => void;
   onCategoryCreated?: (category: Category) => void;
+  onCategoryUpdated?: (category: Category) => void;
   onCategoryDeleted?: (categoryId: string) => void;
 }
 
@@ -16,9 +22,10 @@ const COLOR_OPTIONS = ['#059669', '#D97706', '#2563EB', '#7C3AED', '#DB2777', '#
 
 export function BudgetsView({
   budgetData,
-  categories: _categories,
+  categories,
   onChanged,
   onCategoryCreated,
+  onCategoryUpdated,
   onCategoryDeleted,
 }: BudgetsViewProps) {
   const [editingCat, setEditingCat] = useState<CategoryBudgetSummary | null>(null);
@@ -30,6 +37,14 @@ export function BudgetsView({
   const [newCatColor, setNewCatColor] = useState('#059669');
   const [creatingCat, setCreatingCat] = useState(false);
 
+  const [editingCategoryMeta, setEditingCategoryMeta] = useState<{
+    id: string;
+    name: string;
+    color: string;
+    icon: string;
+  } | null>(null);
+  const [savingCategoryMeta, setSavingCategoryMeta] = useState(false);
+
   const [deleteTarget, setDeleteTarget] = useState<{
     categoryId: string;
     categoryName: string;
@@ -38,6 +53,8 @@ export function BudgetsView({
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const categoryMetaMap = new Map(categories.map((c) => [c.id, c]));
 
   function openEditBudget(summary: CategoryBudgetSummary) {
     setError(null);
@@ -93,6 +110,50 @@ export function BudgetsView({
       setError((err as Error).message || 'Could not add category.');
     } finally {
       setCreatingCat(false);
+    }
+  }
+
+  function openEditCategoryMeta(item: CategoryBudgetSummary) {
+    setError(null);
+    setNotice(null);
+    const meta = categoryMetaMap.get(item.categoryId);
+    setEditingCategoryMeta({
+      id: item.categoryId,
+      name: item.categoryName,
+      color: item.categoryColor,
+      icon: meta?.icon || '',
+    });
+  }
+
+  async function handleSaveCategoryMeta(e: FormEvent) {
+    e.preventDefault();
+    if (!editingCategoryMeta || !editingCategoryMeta.name.trim()) return;
+    setError(null);
+    setNotice(null);
+    setSavingCategoryMeta(true);
+    try {
+      const res = await apiRequest<{ category: Category }>(
+        `/categories/${editingCategoryMeta.id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: editingCategoryMeta.name.trim(),
+            color: editingCategoryMeta.color,
+            icon: editingCategoryMeta.icon,
+          }),
+        }
+      );
+      setNotice(`Updated category "${res.category.name}".`);
+      setEditingCategoryMeta(null);
+      if (onCategoryUpdated) {
+        onCategoryUpdated(res.category);
+      } else {
+        onChanged();
+      }
+    } catch (err) {
+      setError((err as Error).message || 'Could not update category.');
+    } finally {
+      setSavingCategoryMeta(false);
     }
   }
 
@@ -193,16 +254,33 @@ export function BudgetsView({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <input
-            type="text"
-            required
-            minLength={2}
-            maxLength={60}
-            value={newCatName}
-            onChange={(e) => setNewCatName(e.target.value)}
-            placeholder="e.g. Gym & Fitness"
-            className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
-          />
+          <div className="flex items-center gap-2.5 flex-1">
+            {(() => {
+              const previewVisual = resolveCategoryVisual(newCatName || 'New', newCatColor);
+              return (
+                <div
+                  className="h-10 w-10 rounded-xl border flex items-center justify-center text-lg shrink-0 select-none"
+                  style={{
+                    backgroundColor: previewVisual.bgTint,
+                    borderColor: previewVisual.borderTint,
+                  }}
+                  title="Auto-matched icon preview"
+                >
+                  {newCatName.trim() ? previewVisual.emoji : '✨'}
+                </div>
+              );
+            })()}
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={60}
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              placeholder="e.g. Pub, Gym & Fitness, Birthday"
+              className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+            />
+          </div>
 
           <div className="flex items-center gap-1.5">
             {COLOR_OPTIONS.map((color) => (
@@ -235,6 +313,12 @@ export function BudgetsView({
         {summaries.map((item) => {
           const isOver = item.dailyStatus === 'over' || item.monthlyStatus === 'over';
           const isWithin = !isOver && (item.dailyStatus === 'within' || item.monthlyStatus === 'within');
+          const catMeta = categoryMetaMap.get(item.categoryId);
+          const visual = resolveCategoryVisual(
+            item.categoryName,
+            isOver ? '#DC2626' : item.categoryColor,
+            catMeta?.icon
+          );
           const dailyPct = item.dailyLimitPaise
             ? Math.min(100, Math.round((item.todaySpentPaise / item.dailyLimitPaise) * 100))
             : 0;
@@ -252,11 +336,17 @@ export function BudgetsView({
               }`}
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className="h-3 w-3 rounded-sm shrink-0"
-                    style={{ backgroundColor: isOver ? '#DC2626' : item.categoryColor }}
-                  />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="h-11 w-11 rounded-2xl border flex items-center justify-center text-xl shrink-0 select-none"
+                    style={{
+                      backgroundColor: visual.bgTint,
+                      borderColor: visual.borderTint,
+                    }}
+                    aria-hidden="true"
+                  >
+                    {visual.emoji}
+                  </div>
                   <div className="min-w-0">
                     <h2
                       className={`font-display text-base font-semibold truncate ${
@@ -279,13 +369,22 @@ export function BudgetsView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => openEditBudget(item)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                   >
                     Set limit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditCategoryMeta(item)}
+                    aria-label={`Edit ${item.categoryName}`}
+                    title={`Edit ${item.categoryName}`}
+                    className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
@@ -299,7 +398,7 @@ export function BudgetsView({
                     }}
                     aria-label={`Delete ${item.categoryName}`}
                     title={`Delete ${item.categoryName}`}
-                    className="h-8 w-8 rounded-lg border border-transparent flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -356,6 +455,149 @@ export function BudgetsView({
           );
         })}
       </div>
+
+      {/* Edit Category Modal */}
+      {editingCategoryMeta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={handleSaveCategoryMeta}
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center gap-3">
+              {(() => {
+                const preview = resolveCategoryVisual(
+                  editingCategoryMeta.name,
+                  editingCategoryMeta.color,
+                  editingCategoryMeta.icon
+                );
+                return (
+                  <div
+                    className="h-12 w-12 rounded-2xl border flex items-center justify-center text-2xl shrink-0 select-none"
+                    style={{ backgroundColor: preview.bgTint, borderColor: preview.borderTint }}
+                  >
+                    {preview.emoji}
+                  </div>
+                );
+              })()}
+              <div>
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                  Edit category
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Update the name, color, or icon image.
+                </p>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label htmlFor="edit-cat-name" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Category name
+              </label>
+              <input
+                id="edit-cat-name"
+                type="text"
+                required
+                minLength={2}
+                maxLength={60}
+                value={editingCategoryMeta.name}
+                onChange={(e) =>
+                  setEditingCategoryMeta((prev) => (prev ? { ...prev, name: e.target.value } : prev))
+                }
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Color
+              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                {COLOR_OPTIONS.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Color ${color}`}
+                    onClick={() =>
+                      setEditingCategoryMeta((prev) => (prev ? { ...prev, color } : prev))
+                    }
+                    className={`h-8 w-8 rounded-lg transition-transform ${
+                      editingCategoryMeta.color === color
+                        ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-105'
+                        : ''
+                    }`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Icon / image
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingCategoryMeta((prev) => (prev ? { ...prev, icon: '' } : prev))
+                  }
+                  className={`text-xs font-medium px-2 py-0.5 rounded-md ${
+                    !editingCategoryMeta.icon
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Auto ({resolveCategoryEmoji(editingCategoryMeta.name)})
+                </button>
+              </div>
+              <div className="grid grid-cols-8 gap-1.5 p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
+                {CATEGORY_ICON_OPTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() =>
+                      setEditingCategoryMeta((prev) => (prev ? { ...prev, icon: emoji } : prev))
+                    }
+                    className={`h-9 rounded-lg text-lg flex items-center justify-center transition-colors ${
+                      editingCategoryMeta.icon === emoji
+                        ? 'bg-emerald-100 dark:bg-emerald-900/60 ring-2 ring-emerald-500'
+                        : 'hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCategoryMeta(null);
+                  setError(null);
+                }}
+                className="flex-1 h-10 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingCategoryMeta}
+                className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold"
+              >
+                {savingCategoryMeta ? 'Saving...' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Delete Category Confirmation Modal */}
       {deleteTarget && (

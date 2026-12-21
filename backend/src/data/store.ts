@@ -153,6 +153,7 @@ function mapCategory(doc: any): CategoryRecord {
     userId: String(doc.userId),
     name: doc.name,
     color: doc.color || '#059669',
+    icon: typeof doc.icon === 'string' ? doc.icon : '',
     isDefault: Boolean(doc.isDefault),
     createdAt: toIso(doc.createdAt),
   };
@@ -455,11 +456,23 @@ export const store = {
     return db.categories.find((c) => c.id === categoryId && c.userId === userId) || null;
   },
 
-  async createCategory(userId: string, name: string, color: string): Promise<CategoryRecord> {
+  async createCategory(
+    userId: string,
+    name: string,
+    color: string,
+    icon = ''
+  ): Promise<CategoryRecord> {
     const trimmed = name.trim();
+    const cleanIcon = icon.trim();
     const key = trimmed.toLowerCase();
     if (useMongo()) {
-      const doc = await CategoryModel.create({ userId, name: trimmed, color, isDefault: false });
+      const doc = await CategoryModel.create({
+        userId,
+        name: trimmed,
+        color,
+        icon: cleanIcon,
+        isDefault: false,
+      });
       if (isValidObjectId(userId)) {
         await UserModel.updateOne(
           { _id: userId },
@@ -484,12 +497,62 @@ export const store = {
       userId,
       name: trimmed,
       color,
+      icon: cleanIcon,
       isDefault: false,
       createdAt: new Date().toISOString(),
     };
     db.categories.push(cat);
     persistLocalDb(db);
     return cat;
+  },
+
+  async updateCategory(
+    userId: string,
+    categoryId: string,
+    patch: Partial<{ name: string; color: string; icon: string }>
+  ): Promise<CategoryRecord | null> {
+    const cleanPatch: Record<string, string> = {};
+    if (patch.name !== undefined) cleanPatch.name = patch.name.trim();
+    if (patch.color !== undefined) cleanPatch.color = patch.color;
+    if (patch.icon !== undefined) cleanPatch.icon = patch.icon.trim();
+
+    if (useMongo()) {
+      if (!isValidObjectId(categoryId)) return null;
+      const existing = await CategoryModel.findOne({ _id: categoryId, userId }).lean();
+      if (!existing) return null;
+      if (cleanPatch.name) {
+        const collision = await CategoryModel.findOne({
+          userId,
+          _id: { $ne: categoryId },
+          name: { $regex: `^${cleanPatch.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+        }).lean();
+        if (collision) {
+          throw new Error('DUPLICATE_CATEGORY');
+        }
+      }
+      const updated = await CategoryModel.findOneAndUpdate(
+        { _id: categoryId, userId },
+        { $set: cleanPatch },
+        { returnDocument: 'after' }
+      ).lean();
+      return updated ? mapCategory(updated) : null;
+    }
+
+    const db = loadLocalDb();
+    const idx = db.categories.findIndex((c) => c.id === categoryId && c.userId === userId);
+    if (idx === -1) return null;
+    if (cleanPatch.name) {
+      const targetKey = cleanPatch.name.toLowerCase();
+      const collision = db.categories.some(
+        (c) => c.userId === userId && c.id !== categoryId && c.name.toLowerCase() === targetKey
+      );
+      if (collision) {
+        throw new Error('DUPLICATE_CATEGORY');
+      }
+    }
+    db.categories[idx] = { ...db.categories[idx], ...cleanPatch };
+    persistLocalDb(db);
+    return db.categories[idx];
   },
 
   async deleteCategory(userId: string, categoryId: string): Promise<'deleted' | 'not_found' | 'default' | 'in_use'> {

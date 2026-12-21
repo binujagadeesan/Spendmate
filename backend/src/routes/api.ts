@@ -485,6 +485,7 @@ apiRouter.get('/categories', async (req: AuthRequest, res: Response) => {
 const categorySchema = z.object({
   name: z.string().trim().min(2, 'Category name must be at least 2 characters.').max(60),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Pick a valid hex color.').optional(),
+  icon: z.string().trim().max(16).optional(),
 });
 
 apiRouter.post('/categories', async (req: AuthRequest, res: Response) => {
@@ -497,7 +498,8 @@ apiRouter.post('/categories', async (req: AuthRequest, res: Response) => {
     const category = await store.createCategory(
       req.userId!,
       parsed.data.name,
-      parsed.data.color || '#059669'
+      parsed.data.color || '#059669',
+      parsed.data.icon || ''
     );
     res.status(201).json({ category });
   } catch (err: any) {
@@ -506,6 +508,34 @@ apiRouter.post('/categories', async (req: AuthRequest, res: Response) => {
       return;
     }
     sendServerError(res, '[SpendMate] POST /categories failed:', err, 'Could not create category.');
+  }
+});
+
+const categoryUpdateSchema = z.object({
+  name: z.string().trim().min(2, 'Category name must be at least 2 characters.').max(60).optional(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Pick a valid hex color.').optional(),
+  icon: z.string().trim().max(16).optional(),
+});
+
+apiRouter.patch('/categories/:id', async (req: AuthRequest, res: Response) => {
+  try {
+    const parsed = categoryUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid category update.' });
+      return;
+    }
+    const updated = await store.updateCategory(req.userId!, String(req.params.id), parsed.data);
+    if (!updated) {
+      res.status(404).json({ error: 'Category not found.' });
+      return;
+    }
+    res.json({ category: updated });
+  } catch (err: any) {
+    if (err?.message === 'DUPLICATE_CATEGORY' || err?.code === 11000) {
+      res.status(409).json({ error: 'A category with this name already exists.' });
+      return;
+    }
+    sendServerError(res, '[SpendMate] PATCH /categories/:id failed:', err, 'Could not update category.');
   }
 });
 

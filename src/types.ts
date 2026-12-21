@@ -17,6 +17,7 @@ export interface Category {
   userId: string;
   name: string;
   color: string;
+  icon?: string;
   isDefault: boolean;
   createdAt: string;
 }

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { Category, DailyCumulativeRow, Expense, PaymentMethod } from '../types.ts';
+import { resolveCategoryEmoji } from '../utils/categoryVisuals.ts';
 import {
   formatFullDate,
   formatInr,
@@ -70,6 +71,11 @@ export function ExpensesView({
   const selectedCategoryName = useMemo(
     () => categories.find((c) => c.id === categoryFilter)?.name || null,
     [categories, categoryFilter]
+  );
+
+  const categoryIconMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.icon])),
+    [categories]
   );
 
   const filteredCurrentExpenses = useMemo(
@@ -355,7 +361,12 @@ export function ExpensesView({
                           {exp.description || exp.categoryName}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {exp.categoryName}
+                          <span className="inline-flex items-center gap-1.5">
+                            <span aria-hidden="true">
+                              {resolveCategoryEmoji(exp.categoryName, categoryIconMap.get(exp.categoryId))}
+                            </span>
+                            <span>{exp.categoryName}</span>
+                          </span>
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                           {exp.paymentMethod}
