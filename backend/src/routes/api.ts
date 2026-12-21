@@ -32,6 +32,8 @@ import {
 } from '../utils/dates.ts';
 import { paiseToRupees, rupeesToPaise, splitEqualPaise } from '../utils/money.ts';
 import { isValidMobileInput, looksLikeMobile, normalizeMobile } from '../utils/phone.ts';
+import { isEmailConfigured, sendPasswordResetEmail } from '../utils/mailer.ts';
+import { env } from '../config/env.ts';
 import { adminRouter } from './admin.ts';
 
 export const apiRouter = Router();
@@ -420,6 +422,7 @@ apiRouter.post('/auth/forgot-password', async (req, res) => {
       return;
     }
     const user = await store.findUserByEmail(parsed.data.email);
+    let emailSent = false;
     if (user) {
       // Hash a cryptographically random reset token; never expose the raw token in API responses.
       const rawToken = crypto.randomBytes(32).toString('hex');
@@ -429,10 +432,29 @@ apiRouter.post('/auth/forgot-password', async (req, res) => {
         resetTokenHash: tokenHash,
         resetTokenExpiresAt: expiresAt,
       });
+
+      if (isEmailConfigured()) {
+        const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+        const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+        const baseUrl = env.appUrl || (host ? `${proto}://${host}` : 'https://spendmate-teal.vercel.app');
+        const resetUrl = `${baseUrl.replace(/\/$/, '')}/?resetToken=${encodeURIComponent(rawToken)}`;
+        try {
+          emailSent = await sendPasswordResetEmail({
+            to: user.email,
+            name: user.name,
+            resetUrl,
+          });
+        } catch (mailErr) {
+          console.error('[auth/forgot-password] Email send failed:', (mailErr as Error)?.message || mailErr);
+        }
+      }
     }
     res.json({
-      message:
-        'If an account exists for that email address, a password reset request has been recorded. Email delivery requires SMTP configuration on the backend.',
+      message: isEmailConfigured()
+        ? 'If an account exists for that email address, a password reset link has been sent. Please check your inbox (and spam folder).'
+        : 'If an account exists for that email address, a password reset request has been recorded. Email delivery requires SMTP_USER and SMTP_PASS configured in Vercel.',
+      emailConfigured: isEmailConfigured(),
+      ...(emailSent ? { sent: true } : {}),
     });
   } catch (err) {
     console.error('[auth/forgot-password]', err);

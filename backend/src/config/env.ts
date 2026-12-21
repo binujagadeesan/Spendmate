@@ -21,4 +21,9 @@ export const env = {
   adminKey: (process.env.ADMIN_KEY || '').trim(),
   adminUsername: (process.env.ADMIN_USERNAME || '').trim(),
   adminPassword: (process.env.ADMIN_PASSWORD || '').trim(),
+  smtpHost: (process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+  smtpPort: Number(process.env.SMTP_PORT) || 465,
+  smtpUser: (process.env.SMTP_USER || '').trim(),
+  smtpPass: (process.env.SMTP_PASS || '').replace(/\s+/g, '').trim(),
+  smtpFrom: (process.env.SMTP_FROM || '').trim(),
 };

@@ -8,11 +8,12 @@ import {
   combineCountryAndMobile,
 } from '../utils/countryCodes.ts';
 
-type Mode = 'login' | 'register' | 'forgot';
+type Mode = 'login' | 'register' | 'forgot' | 'reset';
 
 export function AuthScreen() {
   const { login, register, theme, toggleTheme } = useAuth();
   const [mode, setMode] = useState<Mode>('login');
+  const [resetToken, setResetToken] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
@@ -26,6 +27,16 @@ export function AuthScreen() {
   // Wake up the serverless API & MongoDB connection while the user types credentials.
   useEffect(() => {
     warmupApi();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('resetToken');
+      if (token && token.length >= 16) {
+        setResetToken(token);
+        setMode('reset');
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
   }, []);
 
   async function handleSubmit(e: FormEvent) {
@@ -45,6 +56,20 @@ export function AuthScreen() {
       } else if (mode === 'register') {
         const fullMobile = combineCountryAndMobile(countryCode, mobile);
         await register(name.trim(), email.trim(), password, fullMobile);
+      } else if (mode === 'reset') {
+        const res = await apiRequest<{ message: string }>('/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ token: resetToken, newPassword: password }),
+        });
+        setNotice(res.message);
+        setPassword('');
+        setResetToken('');
+        setMode('login');
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch {
+          // ignore
+        }
       } else {
         const res = await apiRequest<{ message: string }>('/auth/forgot-password', {
           method: 'POST',
@@ -135,6 +160,8 @@ export function AuthScreen() {
                     ? 'Sign in to SpendMate'
                     : mode === 'register'
                     ? 'Create your account'
+                    : mode === 'reset'
+                    ? 'Set a new password'
                     : 'Reset your password'}
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -142,11 +169,13 @@ export function AuthScreen() {
                     ? 'Enter your email or mobile number and password.'
                     : mode === 'register'
                     ? 'Start tracking personal expenses and shared group bills.'
-                    : 'Enter your registered email to request a password reset.'}
+                    : mode === 'reset'
+                    ? 'Enter a new password (at least 8 characters) for your account.'
+                    : 'Enter your registered email to receive a password reset link.'}
                 </p>
               </div>
 
-              {mode !== 'forgot' && (
+              {mode !== 'forgot' && mode !== 'reset' && (
                 <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
                   <button
                     type="button"
@@ -218,23 +247,25 @@ export function AuthScreen() {
                   </div>
                 )}
 
-                <div className="space-y-1.5">
-                  <label htmlFor="auth-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Email address
-                  </label>
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required={mode !== 'login'}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
-                  />
-                </div>
+                {mode !== 'reset' && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="auth-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Email address
+                    </label>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required={mode !== 'login'}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                    />
+                  </div>
+                )}
 
-                {mode !== 'forgot' && (
+                {mode !== 'forgot' && mode !== 'reset' && (
                   <div className="space-y-1.5">
                     <label htmlFor="auth-mobile" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                       Mobile number <span className="text-xs font-normal text-slate-500">(optional)</span>
@@ -270,18 +301,26 @@ export function AuthScreen() {
                 {mode !== 'forgot' && (
                   <div className="space-y-1.5">
                     <label htmlFor="auth-password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                      Password
+                      {mode === 'reset' ? 'New password' : 'Password'}
                     </label>
                     <div className="relative">
                       <input
                         id="auth-password"
                         type={showPassword ? 'text' : 'password'}
                         required
-                        minLength={mode === 'register' ? 8 : 1}
+                        minLength={mode === 'register' || mode === 'reset' ? 8 : 1}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter password'}
-                        autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                        placeholder={
+                          mode === 'register' || mode === 'reset'
+                            ? 'At least 8 characters'
+                            : 'Enter password'
+                        }
+                        autoComplete={
+                          mode === 'register' || mode === 'reset'
+                            ? 'new-password'
+                            : 'current-password'
+                        }
                         className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 pl-3.5 pr-11 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
                       />
                       <button
@@ -323,13 +362,15 @@ export function AuthScreen() {
                       ? 'Sign in'
                       : mode === 'register'
                       ? 'Create account'
-                      : 'Request reset'}
+                      : mode === 'reset'
+                      ? 'Update password'
+                      : 'Send reset link'}
                   </span>
                   {!loading && <ArrowRight className="h-4 w-4" />}
                 </button>
               </form>
 
-              {mode === 'forgot' && (
+              {(mode === 'forgot' || mode === 'reset') && (
                 <button
                   type="button"
                   onClick={() => {
