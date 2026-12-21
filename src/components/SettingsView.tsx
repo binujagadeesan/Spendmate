@@ -2,11 +2,18 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Check, LogOut, Moon, Sun } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import {
+  COUNTRY_CODES,
+  combineCountryAndMobile,
+  splitCountryAndMobile,
+} from '../utils/countryCodes.ts';
 
 export function SettingsView() {
   const { user, theme, toggleTheme, updateProfile, logout } = useAuth();
+  const initialPhone = splitCountryAndMobile(user?.mobile);
   const [name, setName] = useState(user?.name || '');
-  const [mobile, setMobile] = useState(user?.mobile || '');
+  const [countryCode, setCountryCode] = useState(initialPhone.dialCode);
+  const [mobile, setMobile] = useState(initialPhone.localNumber);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -15,7 +22,9 @@ export function SettingsView() {
 
   useEffect(() => {
     setName(user?.name || '');
-    setMobile(user?.mobile || '');
+    const parsed = splitCountryAndMobile(user?.mobile);
+    setCountryCode(parsed.dialCode);
+    setMobile(parsed.localNumber);
   }, [user?.name, user?.mobile]);
 
   async function handleSaveName(e: FormEvent) {
@@ -24,7 +33,8 @@ export function SettingsView() {
     setNotice(null);
     setSaving(true);
     try {
-      await updateProfile({ name: name.trim(), mobile: mobile.trim() });
+      const fullMobile = combineCountryAndMobile(countryCode, mobile);
+      await updateProfile({ name: name.trim(), mobile: fullMobile });
       setNotice('Profile updated.');
     } catch (err) {
       setError((err as Error).message);
@@ -106,16 +116,31 @@ export function SettingsView() {
           <label htmlFor="settings-mobile" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
             Mobile number <span className="text-xs font-normal text-slate-500">(optional)</span>
           </label>
-          <input
-            id="settings-mobile"
-            type="tel"
-            inputMode="tel"
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
-            placeholder="e.g. 9876543210"
-            autoComplete="tel"
-            className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
-          />
+          <div className="flex gap-2">
+            <select
+              id="settings-country-code"
+              aria-label="Country code"
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value)}
+              className="h-11 w-[112px] shrink-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm text-slate-900 dark:text-slate-100"
+            >
+              {COUNTRY_CODES.map((c) => (
+                <option key={c.iso} value={c.dialCode}>
+                  {c.flag} {c.dialCode} ({c.iso})
+                </option>
+              ))}
+            </select>
+            <input
+              id="settings-mobile"
+              type="tel"
+              inputMode="tel"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              placeholder="e.g. 9876543210"
+              autoComplete="tel-national"
+              className="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm"
+            />
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Add your mobile number to sign in with either your email or mobile number.
           </p>

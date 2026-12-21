@@ -2,6 +2,11 @@ import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Moon, Sun, Wallet } from 'lucide-react';
 import { apiRequest, warmupApi } from '../api/client.ts';
 import { useAuth } from '../context/AuthContext.tsx';
+import {
+  COUNTRY_CODES,
+  DEFAULT_COUNTRY_CODE,
+  combineCountryAndMobile,
+} from '../utils/countryCodes.ts';
 
 type Mode = 'login' | 'register' | 'forgot';
 
@@ -10,6 +15,7 @@ export function AuthScreen() {
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -34,9 +40,11 @@ export function AuthScreen() {
           setLoading(false);
           return;
         }
-        await login({ email: email.trim(), mobile: mobile.trim(), password });
+        const fullMobile = combineCountryAndMobile(countryCode, mobile);
+        await login({ email: email.trim(), mobile: fullMobile, password });
       } else if (mode === 'register') {
-        await register(name.trim(), email.trim(), password, mobile.trim());
+        const fullMobile = combineCountryAndMobile(countryCode, mobile);
+        await register(name.trim(), email.trim(), password, fullMobile);
       } else {
         const res = await apiRequest<{ message: string }>('/auth/forgot-password', {
           method: 'POST',
@@ -231,16 +239,31 @@ export function AuthScreen() {
                     <label htmlFor="auth-mobile" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                       Mobile number <span className="text-xs font-normal text-slate-500">(optional)</span>
                     </label>
-                    <input
-                      id="auth-mobile"
-                      type="tel"
-                      inputMode="tel"
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value)}
-                      placeholder="e.g. 9876543210"
-                      autoComplete="tel"
-                      className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
-                    />
+                    <div className="flex gap-2">
+                      <select
+                        id="auth-country-code"
+                        aria-label="Country code"
+                        value={countryCode}
+                        onChange={(e) => setCountryCode(e.target.value)}
+                        className="h-11 w-[112px] shrink-0 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c.iso} value={c.dialCode}>
+                            {c.flag} {c.dialCode} ({c.iso})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        id="auth-mobile"
+                        type="tel"
+                        inputMode="tel"
+                        value={mobile}
+                        onChange={(e) => setMobile(e.target.value)}
+                        placeholder="e.g. 9876543210"
+                        autoComplete="tel-national"
+                        className="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                      />
+                    </div>
                   </div>
                 )}
 

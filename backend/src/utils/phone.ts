@@ -11,24 +11,25 @@ export function normalizeMobile(raw: string): string {
 }
 
 /**
- * Validates an optional mobile number input (empty allowed; otherwise 10-15 digits).
+ * Validates an optional mobile number input (empty allowed; otherwise 7-15 digits
+ * to support international numbers across all countries).
  */
 export function isValidMobileInput(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return true;
   if (!/^\+?[0-9\s\-()]+$/.test(trimmed)) return false;
   const digits = trimmed.replace(/\D/g, '');
-  return digits.length >= 10 && digits.length <= 15;
+  return digits.length >= 7 && digits.length <= 15;
 }
 
 /**
  * Builds equivalent lookup forms for a mobile number so users can sign in
- * with or without a leading '+' / India country code ('91').
+ * with or without a leading '+' / country code.
  */
 export function mobileLookupCandidates(raw: string): string[] {
   const trimmed = raw.trim();
   const digits = trimmed.replace(/\D/g, '');
-  if (digits.length < 10) return [];
+  if (digits.length < 7) return [];
   const set = new Set<string>([normalizeMobile(trimmed), digits, `+${digits}`]);
   if (digits.length === 10) {
     set.add(`+91${digits}`);
@@ -49,5 +50,5 @@ export function looksLikeMobile(raw: string): boolean {
   if (!trimmed || trimmed.includes('@')) return false;
   if (!/^\+?[0-9\s\-()]+$/.test(trimmed)) return false;
   const digits = trimmed.replace(/\D/g, '');
-  return digits.length >= 10 && digits.length <= 15;
+  return digits.length >= 7 && digits.length <= 15;
 }
