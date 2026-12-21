@@ -46,6 +46,7 @@ import {
   SplitType,
   UserRecord,
 } from '../types.ts';
+import { mobileLookupCandidates, normalizeMobile } from '../utils/phone.ts';
 
 interface LocalDatabase {
   users: UserRecord[];
@@ -135,6 +136,7 @@ function mapUser(doc: any): UserRecord {
     id: String(doc._id || doc.id),
     name: doc.name,
     email: doc.email,
+    mobile: typeof doc.mobile === 'string' ? doc.mobile : '',
     passwordHash: doc.passwordHash,
     currency: doc.currency || 'INR',
     theme: doc.theme === 'dark' ? 'dark' : 'light',
@@ -287,6 +289,20 @@ export const store = {
     return db.users.find((u) => u.email === normalized) || null;
   },
 
+  async findUserByMobile(mobile: string): Promise<UserRecord | null> {
+    const candidates = mobileLookupCandidates(mobile);
+    if (candidates.length === 0) return null;
+    if (useMongo()) {
+      const doc = await UserModel.findOne({ mobile: { $in: candidates } }).lean();
+      return doc ? mapUser(doc) : null;
+    }
+    const db = loadLocalDb();
+    const candidateSet = new Set(candidates);
+    return (
+      db.users.find((u) => u.mobile && candidateSet.has(normalizeMobile(u.mobile))) || null
+    );
+  },
+
   async findUserById(id: string): Promise<UserRecord | null> {
     if (useMongo()) {
       if (!isValidObjectId(id)) return null;
@@ -297,12 +313,19 @@ export const store = {
     return db.users.find((u) => u.id === id) || null;
   },
 
-  async createUser(input: { name: string; email: string; passwordHash: string }): Promise<UserRecord> {
+  async createUser(input: {
+    name: string;
+    email: string;
+    mobile?: string;
+    passwordHash: string;
+  }): Promise<UserRecord> {
     const normalized = input.email.trim().toLowerCase();
+    const normalizedMobile = input.mobile ? normalizeMobile(input.mobile) : '';
     if (useMongo()) {
       const doc = await UserModel.create({
         name: input.name.trim(),
         email: normalized,
+        mobile: normalizedMobile,
         passwordHash: input.passwordHash,
       });
       await CategoryModel.insertMany(
@@ -322,6 +345,7 @@ export const store = {
       id: generateId(),
       name: input.name.trim(),
       email: normalized,
+      mobile: normalizedMobile,
       passwordHash: input.passwordHash,
       currency: 'INR',
       theme: 'light',
@@ -346,7 +370,7 @@ export const store = {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'name' | 'theme' | 'passwordHash' | 'resetTokenHash' | 'resetTokenExpiresAt'>>
+    patch: Partial<Pick<UserRecord, 'name' | 'mobile' | 'theme' | 'passwordHash' | 'resetTokenHash' | 'resetTokenExpiresAt'>>
   ): Promise<UserRecord | null> {
     if (useMongo()) {
       if (!isValidObjectId(id)) return null;

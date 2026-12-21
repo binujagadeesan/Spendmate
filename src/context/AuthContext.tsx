@@ -10,11 +10,11 @@ interface AuthContextValue {
   restoring: boolean;
   initialBootstrap: BootstrapResponse | null;
   clearInitialBootstrap: () => void;
-  login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string, mobile?: string) => Promise<void>;
   logout: () => Promise<void>;
   toggleTheme: () => void;
-  updateProfile: (patch: { name?: string; theme?: 'light' | 'dark' }) => Promise<void>;
+  updateProfile: (patch: { name?: string; mobile?: string; theme?: 'light' | 'dark' }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -85,10 +85,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (identifier: string, password: string) => {
       const data = await apiRequest<{ token: string; user: User }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       });
       applySession(data.token, data.user);
     },
@@ -96,10 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (name: string, email: string, password: string) => {
+    async (name: string, email: string, password: string, mobile?: string) => {
       const data = await apiRequest<{ token: string; user: User }>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, mobile: mobile?.trim() || '', password }),
       });
       applySession(data.token, data.user);
     },
@@ -119,7 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateProfile = useCallback(
-    async (patch: { name?: string; theme?: 'light' | 'dark' }) => {
+    async (patch: { name?: string; mobile?: string; theme?: 'light' | 'dark' }) => {
       const data = await apiRequest<{ user: User }>('/auth/me', {
         method: 'PATCH',
         body: JSON.stringify(patch),

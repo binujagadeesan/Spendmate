@@ -24,6 +24,7 @@ export interface UserRecord {
   id: string;
   name: string;
   email: string;
+  mobile?: string;
   passwordHash: string;
   currency: string;
   theme: 'light' | 'dark';

@@ -10,6 +10,7 @@ export function AuthScreen() {
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,7 @@ export function AuthScreen() {
       if (mode === 'login') {
         await login(email.trim(), password);
       } else if (mode === 'register') {
-        await register(name.trim(), email.trim(), password);
+        await register(name.trim(), email.trim(), password, mobile.trim());
       } else {
         const res = await apiRequest<{ message: string }>('/auth/forgot-password', {
           method: 'POST',
@@ -125,7 +126,7 @@ export function AuthScreen() {
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
                   {mode === 'login'
-                    ? 'Enter your account credentials to access your ledger.'
+                    ? 'Sign in with your email address or mobile number.'
                     : mode === 'register'
                     ? 'Start tracking personal expenses and shared group bills.'
                     : 'Enter your registered email to request a password reset.'}
@@ -206,19 +207,37 @@ export function AuthScreen() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="auth-email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                    Email address
+                    {mode === 'login' ? 'Email or mobile number' : 'Email address'}
                   </label>
                   <input
                     id="auth-email"
-                    type="email"
+                    type={mode === 'login' ? 'text' : 'email'}
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
+                    placeholder={mode === 'login' ? 'you@example.com or 9876543210' : 'you@example.com'}
+                    autoComplete={mode === 'login' ? 'username' : 'email'}
                     className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
                   />
                 </div>
+
+                {mode === 'register' && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="auth-mobile" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Mobile number <span className="text-xs font-normal text-slate-500">(optional)</span>
+                    </label>
+                    <input
+                      id="auth-mobile"
+                      type="tel"
+                      inputMode="tel"
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value)}
+                      placeholder="e.g. 9876543210"
+                      autoComplete="tel"
+                      className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                    />
+                  </div>
+                )}
 
                 {mode !== 'forgot' && (
                   <div className="space-y-1.5">

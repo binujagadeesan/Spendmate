@@ -30,14 +30,24 @@ import {
   shiftMonthStr,
 } from '../utils/dates.ts';
 import { paiseToRupees, rupeesToPaise, splitEqualPaise } from '../utils/money.ts';
+import { isValidMobileInput, looksLikeMobile, normalizeMobile } from '../utils/phone.ts';
 
 export const apiRouter = Router();
 
-function safeUser(user: { id: string; name: string; email: string; currency: string; theme: 'light' | 'dark'; createdAt: string }) {
+function safeUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  mobile?: string;
+  currency: string;
+  theme: 'light' | 'dark';
+  createdAt: string;
+}) {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
+    mobile: user.mobile || '',
     currency: user.currency,
     theme: user.theme,
     createdAt: user.createdAt,
@@ -279,6 +289,12 @@ apiRouter.get('/health', (_req, res) => {
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(100),
   email: z.string().trim().email('Enter a valid email address.').max(160),
+  mobile: z
+    .string()
+    .trim()
+    .max(20, 'Enter a valid mobile number.')
+    .refine(isValidMobileInput, 'Enter a valid mobile number (10–15 digits).')
+    .optional(),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
 });
 
@@ -294,10 +310,19 @@ apiRouter.post('/auth/register', async (req, res) => {
       res.status(409).json({ error: 'An account with this email already exists.' });
       return;
     }
+    const normalizedMobile = parsed.data.mobile ? normalizeMobile(parsed.data.mobile) : '';
+    if (normalizedMobile) {
+      const mobileOwner = await store.findUserByMobile(normalizedMobile);
+      if (mobileOwner) {
+        res.status(409).json({ error: 'An account with this mobile number already exists.' });
+        return;
+      }
+    }
     const passwordHash = await bcrypt.hash(parsed.data.password, 10);
     const user = await store.createUser({
       name: parsed.data.name,
       email: parsed.data.email,
+      mobile: normalizedMobile,
       passwordHash,
     });
     const token = signToken(user.id);
@@ -308,10 +333,16 @@ apiRouter.post('/auth/register', async (req, res) => {
   }
 });
 
-const loginSchema = z.object({
-  email: z.string().trim().email('Enter a valid email address.'),
-  password: z.string().min(1, 'Password is required.'),
-});
+const loginSchema = z
+  .object({
+    identifier: z.string().trim().min(1).max(160).optional(),
+    email: z.string().trim().max(160).optional(),
+    mobile: z.string().trim().max(20).optional(),
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .refine((d) => Boolean((d.identifier || d.email || d.mobile || '').trim()), {
+    message: 'Enter your email address or mobile number.',
+  });
 
 apiRouter.post('/auth/login', async (req, res) => {
   try {
@@ -320,14 +351,23 @@ apiRouter.post('/auth/login', async (req, res) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid credentials.' });
       return;
     }
-    const user = await store.findUserByEmail(parsed.data.email);
+    const loginId = (parsed.data.identifier || parsed.data.mobile || parsed.data.email || '').trim();
+    let user = null;
+    if (looksLikeMobile(loginId)) {
+      user = await store.findUserByMobile(loginId);
+    } else if (z.string().email().safeParse(loginId).success) {
+      user = await store.findUserByEmail(loginId);
+    } else {
+      res.status(400).json({ error: 'Enter a valid email address or mobile number.' });
+      return;
+    }
     if (!user) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({ error: 'Invalid email/mobile number or password.' });
       return;
     }
     const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
     if (!valid) {
-      res.status(401).json({ error: 'Invalid email or password.' });
+      res.status(401).json({ error: 'Invalid email/mobile number or password.' });
       return;
     }
     const token = signToken(user.id);
@@ -423,6 +463,12 @@ apiRouter.get('/auth/me', async (req: AuthRequest, res: Response) => {
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
+  mobile: z
+    .string()
+    .trim()
+    .max(20, 'Enter a valid mobile number.')
+    .refine(isValidMobileInput, 'Enter a valid mobile number (10–15 digits).')
+    .optional(),
   theme: z.enum(['light', 'dark']).optional(),
 });
 
@@ -434,7 +480,21 @@ apiRouter.patch(
       res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid input.' });
       return;
     }
-    const updated = await store.updateUser(req.userId!, parsed.data);
+    const patch: { name?: string; mobile?: string; theme?: 'light' | 'dark' } = {};
+    if (parsed.data.name !== undefined) patch.name = parsed.data.name;
+    if (parsed.data.theme !== undefined) patch.theme = parsed.data.theme;
+    if (parsed.data.mobile !== undefined) {
+      const normalizedMobile = parsed.data.mobile ? normalizeMobile(parsed.data.mobile) : '';
+      if (normalizedMobile) {
+        const mobileOwner = await store.findUserByMobile(normalizedMobile);
+        if (mobileOwner && mobileOwner.id !== req.userId!) {
+          res.status(409).json({ error: 'This mobile number is already linked to another account.' });
+          return;
+        }
+      }
+      patch.mobile = normalizedMobile;
+    }
+    const updated = await store.updateUser(req.userId!, patch);
     if (!updated) {
       res.status(404).json({ error: 'User not found.' });
       return;
