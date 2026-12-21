@@ -1403,10 +1403,37 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
           {/* Settlement Summary Table */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                Member settlement summary
-              </h2>
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  Member settlement summary
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Net balance = remaining to receive − still owes (verified payments already settled are shown separately)
+                </p>
+              </div>
+
+              {Array.isArray(detail.summary.settlementTransfers) &&
+                detail.summary.settlementTransfers.length > 0 && (
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Who pays whom:
+                    </span>
+                    {detail.summary.settlementTransfers.map((t) => (
+                      <span
+                        key={`${t.fromMemberId}-${t.toMemberId}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-900/60 text-xs text-slate-800 dark:text-slate-200"
+                      >
+                        <strong className="font-semibold">{t.fromMemberName}</strong>
+                        <span className="text-slate-500 dark:text-slate-400">→</span>
+                        <strong className="font-semibold">{t.toMemberName}</strong>
+                        <span className="font-mono tabular-nums font-semibold text-red-600 dark:text-red-400">
+                          {formatInr(t.amountPaise)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -1415,12 +1442,16 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
                     <th className="py-3 px-5">Member</th>
                     <th className="py-3 px-4 text-right">Paid upfront</th>
                     <th className="py-3 px-4 text-right">Own share</th>
+                    <th className="py-3 px-4 text-right">Already settled</th>
                     <th className="py-3 px-4 text-right">Still owes</th>
                     <th className="py-3 px-5 text-right">Net balance</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                  {detail.summary.members.map((m) => (
+                  {detail.summary.members.map((m) => {
+                    const repaid = m.totalRepaidByMemberPaise || 0;
+                    const received = m.totalReceivedBackPaise || 0;
+                    return (
                     <tr
                       key={m.memberId}
                       className={
@@ -1459,14 +1490,40 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
                       >
                         {formatInr(m.totalOwnSharePaise)}
                       </td>
+                      <td className="py-3 px-4 text-right text-xs whitespace-nowrap">
+                        {repaid === 0 && received === 0 ? (
+                          <span className="text-slate-400 font-mono">—</span>
+                        ) : (
+                          <div className="space-y-0.5 font-mono tabular-nums">
+                            {repaid > 0 && (
+                              <p className="text-emerald-700 dark:text-emerald-400">
+                                Paid {formatInr(repaid)}
+                              </p>
+                            )}
+                            {received > 0 && (
+                              <p className="text-blue-700 dark:text-blue-400">
+                                Rec’d {formatInr(received)}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </td>
                       <td className={`py-3 px-4 text-right font-mono tabular-nums font-medium ${m.totalOwedPaise > 0 ? 'text-red-600 dark:text-red-400' : detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}`}>
                         {formatInr(m.totalOwedPaise)}
                       </td>
                       <td className={`py-3 px-5 text-right font-mono tabular-nums font-semibold ${detail.isSettled ? 'text-emerald-700 dark:text-emerald-400' : m.netBalancePaise > 0 ? 'text-emerald-700 dark:text-emerald-400' : m.netBalancePaise < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
-                        {m.netBalancePaise > 0 ? `+${formatInr(m.netBalancePaise)}` : formatInr(m.netBalancePaise)}
+                        {m.netBalancePaise > 0
+                          ? `+${formatInr(m.netBalancePaise)}`
+                          : formatInr(m.netBalancePaise)}
+                        {!detail.isSettled && m.netBalancePaise !== 0 && (
+                          <span className="block text-[10px] font-sans font-normal text-slate-500 dark:text-slate-400">
+                            {m.netBalancePaise > 0 ? 'to receive' : 'to pay'}
+                          </span>
+                        )}
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>

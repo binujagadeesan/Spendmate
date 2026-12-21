@@ -278,6 +278,13 @@ export interface GroupDetail {
     totalExpensePaise: number;
     totalOutstandingPaise: number;
     totalPendingVerificationPaise: number;
+    settlementTransfers?: Array<{
+      fromMemberId: string;
+      fromMemberName: string;
+      toMemberId: string;
+      toMemberName: string;
+      amountPaise: number;
+    }>;
     members: Array<{
       memberId: string;
       name: string;
@@ -286,6 +293,8 @@ export interface GroupDetail {
       totalPaidUpfrontPaise: number;
       totalOwnSharePaise: number;
       totalSettledPaidPaise: number;
+      totalRepaidByMemberPaise?: number;
+      totalReceivedBackPaise?: number;
       totalOwedPaise: number;
       totalReceivablePaise: number;
       netBalancePaise: number;

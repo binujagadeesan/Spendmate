@@ -222,10 +222,19 @@ export function computeDailySnapshot(
   };
 }
 
+export interface SettlementTransfer {
+  fromMemberId: string;
+  fromMemberName: string;
+  toMemberId: string;
+  toMemberName: string;
+  amountPaise: number;
+}
+
 export interface GroupBalanceSummary {
   totalExpensePaise: number;
   totalOutstandingPaise: number;
   totalPendingVerificationPaise: number;
+  settlementTransfers: SettlementTransfer[];
   members: Array<{
     memberId: string;
     name: string;
@@ -234,6 +243,8 @@ export interface GroupBalanceSummary {
     totalPaidUpfrontPaise: number;
     totalOwnSharePaise: number;
     totalSettledPaidPaise: number;
+    totalRepaidByMemberPaise: number;
+    totalReceivedBackPaise: number;
     totalOwedPaise: number;
     totalReceivablePaise: number;
     netBalancePaise: number; // positive = gets back, negative = owes
@@ -404,10 +415,14 @@ export function computeGroupSummary(
   const paidUpfront = new Map<string, number>();
   const ownShare = new Map<string, number>();
   const settledPaid = new Map<string, number>();
+  const repaidByMember = new Map<string, number>();
+  const receivedBack = new Map<string, number>();
   const owed = new Map<string, number>();
   const receivable = new Map<string, number>();
   const pendingByMember = new Map<string, number>();
+  const pairTotals = new Map<string, { fromMemberId: string; toMemberId: string; amountPaise: number }>();
 
+  const memberNameById = new Map(members.map((m) => [m.id, m.name]));
   const expenseById = new Map<string, GroupExpenseRecord>();
   let totalExpensePaise = 0;
   for (const exp of expenses) {
@@ -434,10 +449,23 @@ export function computeGroupSummary(
     const remaining = Math.max(0, split.sharePaise - verifiedPaid);
     settledPaid.set(split.memberId, (settledPaid.get(split.memberId) || 0) + verifiedPaid);
 
+    if (verifiedPaid > 0) {
+      repaidByMember.set(split.memberId, (repaidByMember.get(split.memberId) || 0) + verifiedPaid);
+      receivedBack.set(exp.paidByMemberId, (receivedBack.get(exp.paidByMemberId) || 0) + verifiedPaid);
+    }
+
     if (remaining > 0) {
       owed.set(split.memberId, (owed.get(split.memberId) || 0) + remaining);
       receivable.set(exp.paidByMemberId, (receivable.get(exp.paidByMemberId) || 0) + remaining);
       totalOutstandingPaise += remaining;
+      const pairKey = `${split.memberId}->${exp.paidByMemberId}`;
+      const existingPair = pairTotals.get(pairKey) || {
+        fromMemberId: split.memberId,
+        toMemberId: exp.paidByMemberId,
+        amountPaise: 0,
+      };
+      existingPair.amountPaise += remaining;
+      pairTotals.set(pairKey, existingPair);
     }
   }
 
@@ -448,10 +476,21 @@ export function computeGroupSummary(
     }
   }
 
+  const settlementTransfers: SettlementTransfer[] = Array.from(pairTotals.values())
+    .map((t) => ({
+      fromMemberId: t.fromMemberId,
+      fromMemberName: memberNameById.get(t.fromMemberId) || 'Unknown',
+      toMemberId: t.toMemberId,
+      toMemberName: memberNameById.get(t.toMemberId) || 'Unknown',
+      amountPaise: t.amountPaise,
+    }))
+    .sort((a, b) => b.amountPaise - a.amountPaise);
+
   return {
     totalExpensePaise,
     totalOutstandingPaise,
     totalPendingVerificationPaise,
+    settlementTransfers,
     members: members.map((m) => {
       const memberOwed = owed.get(m.id) || 0;
       const memberReceivable = receivable.get(m.id) || 0;
@@ -463,6 +502,8 @@ export function computeGroupSummary(
         totalPaidUpfrontPaise: paidUpfront.get(m.id) || 0,
         totalOwnSharePaise: ownShare.get(m.id) || 0,
         totalSettledPaidPaise: settledPaid.get(m.id) || 0,
+        totalRepaidByMemberPaise: repaidByMember.get(m.id) || 0,
+        totalReceivedBackPaise: receivedBack.get(m.id) || 0,
         totalOwedPaise: memberOwed,
         totalReceivablePaise: memberReceivable,
         netBalancePaise: memberReceivable - memberOwed,
