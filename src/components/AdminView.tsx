@@ -1,13 +1,17 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   Download,
   Eye,
+  LayoutDashboard,
   LogOut,
+  PieChart as PieChartIcon,
   RefreshCw,
   Search,
   Shield,
   Trash2,
+  TrendingUp,
   Users,
   Wallet,
   X,
@@ -45,6 +49,16 @@ interface AdminAnalytics {
 }
 
 const PIE_COLORS = ['#059669', '#0EA5E9', '#F59E0B', '#94A3B8'];
+
+type AdminTab = 'overview' | 'trend' | 'pie' | 'comparison' | 'users';
+
+const ADMIN_NAV: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'trend', label: 'Login trend', icon: TrendingUp },
+  { id: 'pie', label: 'Activity pie', icon: PieChartIcon },
+  { id: 'comparison', label: '7-day compare', icon: BarChart3 },
+  { id: 'users', label: 'Users', icon: Users },
+];
 
 interface AdminUserRow {
   id: string;
@@ -101,6 +115,7 @@ export function AdminView() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<AdminUserDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -302,106 +317,198 @@ export function AdminView() {
   }
 
   return (
-    <div className="min-h-screen app-canvas text-slate-900">
-      <header className="theme-bar border-b sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg theme-badge flex items-center justify-center">
-              <Wallet className="h-4 w-4" />
+    <div className="min-h-screen app-canvas text-slate-900 flex">
+      {/* Desktop Left Sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:fixed lg:inset-y-0 border-r theme-bar z-30">
+        <div className="flex items-center gap-2.5 px-5 h-16 border-b border-slate-200/70 shrink-0">
+          <div className="h-8 w-8 rounded-lg theme-badge flex items-center justify-center shrink-0">
+            <Wallet className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <span className="font-display text-base font-bold">SpendMate</span>
+            <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+              Admin
+            </span>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Admin navigation">
+          {ADMIN_NAV.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'theme-nav-active'
+                    : 'text-slate-600 hover:bg-emerald-50/70 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-slate-200/70 space-y-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              window.location.href = '/api/admin/export-logins';
+            }}
+            className="w-full h-9 px-3 rounded-lg theme-btn text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Excel</span>
+          </button>
+          <a
+            href="/"
+            className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to App</span>
+          </a>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full h-9 px-3 rounded-lg border border-red-200 text-red-700 bg-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
+        {/* Mobile Header */}
+        <header className="lg:hidden sticky top-0 z-20 theme-bar border-b">
+          <div className="px-4 h-14 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg theme-badge flex items-center justify-center">
+                <Wallet className="h-4 w-4" />
+              </div>
+              <span className="font-display text-sm font-bold">SpendMate Admin</span>
             </div>
-            <div>
-              <span className="font-display text-base font-bold">SpendMate</span>
-              <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                Admin
-              </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={loadOverview}
+                disabled={loading}
+                aria-label="Refresh"
+                className="h-8 w-8 rounded-lg border border-slate-300 bg-white inline-flex items-center justify-center"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sign out"
+                className="h-8 w-8 rounded-lg border border-red-200 text-red-700 bg-white inline-flex items-center justify-center"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <a
-              href="/"
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>App</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                window.location.href = '/api/admin/export-logins';
-              }}
-              className="h-9 px-3 rounded-lg theme-btn text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export Excel</span>
-            </button>
+          <div className="flex gap-1 px-3 pb-2 overflow-x-auto">
+            {ADMIN_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    active ? 'theme-nav-active' : 'text-slate-600'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              {ADMIN_NAV.find((n) => n.id === activeTab)?.label}
+            </h1>
             <button
               type="button"
               onClick={loadOverview}
               disabled={loading}
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center gap-1.5"
+              className="hidden lg:inline-flex h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium items-center gap-1.5"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="h-9 px-3 rounded-lg border border-red-200 text-red-700 bg-white text-xs font-medium inline-flex items-center gap-1.5"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign out</span>
-            </button>
           </div>
-        </div>
-      </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <div className="bg-white rounded-2xl border p-4">
-            <p className="text-xs font-medium text-slate-600">Total users</p>
-            <p className="font-mono text-2xl font-bold mt-1">{stats?.userCount ?? 0}</p>
-          </div>
-          <div className="bg-white rounded-2xl border p-4">
-            <p className="text-xs font-medium text-slate-600">Active today</p>
-            <p className="font-mono text-2xl font-bold mt-1 text-emerald-700">
-              {stats?.activeToday ?? 0}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border p-4">
-            <p className="text-xs font-medium text-slate-600">Total expenses</p>
-            <p className="font-mono text-2xl font-bold mt-1">{stats?.expenseCount ?? 0}</p>
-          </div>
-          <div className="bg-white rounded-2xl border p-4">
-            <p className="text-xs font-medium text-slate-600">Total groups</p>
-            <p className="font-mono text-2xl font-bold mt-1">{stats?.groupCount ?? 0}</p>
-          </div>
-          <div className="bg-white rounded-2xl border p-4">
-            <p className="text-xs font-medium text-slate-600">Total spend</p>
-            <p className="font-mono text-2xl font-bold mt-1 text-emerald-700">
-              {formatInr(stats?.totalSpendPaise ?? 0)}
-            </p>
-          </div>
-        </div>
+          {activeTab === 'overview' && (
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl border p-5">
+                <p className="text-xs font-medium text-slate-600">Total users</p>
+                <p className="font-mono text-3xl font-bold mt-1">{stats?.userCount ?? 0}</p>
+              </div>
+              <div className="bg-white rounded-2xl border p-5">
+                <p className="text-xs font-medium text-slate-600">Active today</p>
+                <p className="font-mono text-3xl font-bold mt-1 text-emerald-700">
+                  {stats?.activeToday ?? 0}
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border p-5">
+                <p className="text-xs font-medium text-slate-600">Total expenses</p>
+                <p className="font-mono text-3xl font-bold mt-1">{stats?.expenseCount ?? 0}</p>
+              </div>
+              <div className="bg-white rounded-2xl border p-5">
+                <p className="text-xs font-medium text-slate-600">Total groups</p>
+                <p className="font-mono text-3xl font-bold mt-1">{stats?.groupCount ?? 0}</p>
+              </div>
+              <div className="bg-white rounded-2xl border p-5 col-span-2 lg:col-span-2">
+                <p className="text-xs font-medium text-slate-600">Total spend across all users</p>
+                <p className="font-mono text-3xl font-bold mt-1 text-emerald-700">
+                  {formatInr(stats?.totalSpendPaise ?? 0)}
+                </p>
+              </div>
+            </div>
+          )}
 
-        {analytics && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Trend Chart */}
-            <div className="bg-white rounded-2xl border p-4 lg:col-span-2">
-              <h2 className="font-display text-sm font-semibold text-slate-900">
-                Daily logins & signups (last 14 days)
-              </h2>
-              <div className="h-56 mt-3">
+          {activeTab === 'trend' && analytics && (
+            <div className="bg-white rounded-2xl border p-5">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="font-display text-base font-semibold text-slate-900">
+                  Daily logins & signups (last 14 days)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.href = '/api/admin/export-logins';
+                  }}
+                  className="h-8 px-3 rounded-lg theme-btn text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Export Excel</span>
+                </button>
+              </div>
+              <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={analytics.dailySeries}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#d1fae5" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                     <Tooltip />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Area
@@ -424,15 +531,16 @@ export function AdminView() {
                 </ResponsiveContainer>
               </div>
             </div>
+          )}
 
-            {/* Pie Chart */}
-            <div className="bg-white rounded-2xl border p-4">
-              <h2 className="font-display text-sm font-semibold text-slate-900">
+          {activeTab === 'pie' && analytics && (
+            <div className="bg-white rounded-2xl border p-5">
+              <h2 className="font-display text-base font-semibold text-slate-900 mb-4">
                 User activity breakdown
               </h2>
-              <div className="h-56 mt-3">
+              <div className="h-80">
                 {analytics.pieData.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                  <div className="h-full flex items-center justify-center text-sm text-slate-500">
                     No user activity yet.
                   </div>
                 ) : (
@@ -444,7 +552,8 @@ export function AdminView() {
                         nameKey="name"
                         cx="50%"
                         cy="50%"
-                        outerRadius={68}
+                        outerRadius={105}
+                        label
                         isAnimationActive={false}
                       >
                         {analytics.pieData.map((entry, idx) => (
@@ -452,24 +561,25 @@ export function AdminView() {
                         ))}
                       </Pie>
                       <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 11 }} />
+                      <Legend wrapperStyle={{ fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 )}
               </div>
             </div>
+          )}
 
-            {/* Comparison Chart */}
-            <div className="bg-white rounded-2xl border p-4 lg:col-span-3">
-              <h2 className="font-display text-sm font-semibold text-slate-900">
+          {activeTab === 'comparison' && analytics && (
+            <div className="bg-white rounded-2xl border p-5">
+              <h2 className="font-display text-base font-semibold text-slate-900 mb-4">
                 7-day comparison (previous vs last 7 days)
               </h2>
-              <div className="h-52 mt-3">
+              <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={analytics.comparison}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#d1fae5" />
                     <XAxis dataKey="period" tick={{ fontSize: 12 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                     <Tooltip />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Bar dataKey="logins" name="Logins" fill="#059669" radius={[6, 6, 0, 0]} isAnimationActive={false} />
@@ -478,10 +588,10 @@ export function AdminView() {
                 </ResponsiveContainer>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="bg-white rounded-2xl border overflow-hidden">
+          {activeTab === 'users' && (
+            <div className="bg-white rounded-2xl border overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-emerald-700" />
@@ -585,7 +695,9 @@ export function AdminView() {
             </table>
           </div>
         </div>
-      </main>
+          )}
+        </main>
+      </div>
 
       {selectedDetail && (
         <div
