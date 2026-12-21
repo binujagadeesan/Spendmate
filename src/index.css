@@ -82,14 +82,29 @@ html.dark .app-canvas {
   background-attachment: fixed;
 }
 
+/* Global textured sage tone replacing all stark white surfaces in every tab */
+.app-canvas .bg-white:not(.cat-card),
+.app-canvas .bg-white\/90:not(.cat-card),
+.app-canvas .bg-white\/80:not(.cat-card) {
+  background-color: #eef7f0 !important;
+  background-image:
+    radial-gradient(rgba(5, 150, 105, 0.05) 1px, transparent 1px),
+    linear-gradient(155deg, #f7fcf8 0%, #eef7f0 55%, #e4f2e7 100%) !important;
+  background-size: 16px 16px, 100% 100% !important;
+}
+html.dark .app-canvas .bg-white:not(.cat-card),
+html.dark .app-canvas .bg-white\/90:not(.cat-card),
+html.dark .app-canvas .bg-white\/80:not(.cat-card) {
+  background-color: #0b2617 !important;
+  background-image:
+    radial-gradient(rgba(74, 222, 128, 0.05) 1px, transparent 1px),
+    linear-gradient(155deg, #0e2e1c 0%, #092214 55%, #071a0f 100%) !important;
+  background-size: 16px 16px, 100% 100% !important;
+}
+
 .app-canvas .bg-white.rounded-2xl.border:not(.cat-card),
 .app-canvas .bg-white.rounded-xl.border:not(.cat-card),
 .app-canvas .bg-white.rounded-lg.border:not(.cat-card) {
-  background-color: #eef7f0;
-  background-image:
-    radial-gradient(rgba(5, 150, 105, 0.05) 1px, transparent 1px),
-    linear-gradient(155deg, #f7fcf8 0%, #eef7f0 55%, #e4f2e7 100%);
-  background-size: 16px 16px, 100% 100%;
   border-color: #b7dec0;
   box-shadow:
     0 1px 2px rgba(11, 107, 8, 0.06),
@@ -98,11 +113,6 @@ html.dark .app-canvas {
 html.dark .app-canvas .bg-white.rounded-2xl.border:not(.cat-card),
 html.dark .app-canvas .bg-white.rounded-xl.border:not(.cat-card),
 html.dark .app-canvas .bg-white.rounded-lg.border:not(.cat-card) {
-  background-color: #0b2617;
-  background-image:
-    radial-gradient(rgba(74, 222, 128, 0.05) 1px, transparent 1px),
-    linear-gradient(155deg, #0e2e1c 0%, #092214 55%, #071a0f 100%);
-  background-size: 16px 16px, 100% 100%;
   border-color: rgba(74, 222, 128, 0.22);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.35),
