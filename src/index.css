@@ -82,23 +82,43 @@
  * ============================================================================ */
 :root,
 html[data-theme="ocean"] {
-  --canvas-bg: #eef6ff;
-  --canvas-gradient: linear-gradient(145deg, #f4f9ff 0%, #e8f3ff 50%, #dcebff 100%);
-  --canvas-bg-dark: #061224;
-  --canvas-gradient-dark: linear-gradient(145deg, #061224 0%, #0b1f3d 52%, #07162d 100%);
-  --surface-dark: #0d1d35;
+  /* Primary colors */
+  --accent: #2563eb;
+  --accent-2: #38bdf8;
+  --accent-hover: #1d4ed8;
+  --accent-sky: #38bdf8;
+  --accent-soft: #eff6ff;
+  --accent-soft-dark: rgba(37, 99, 235, 0.24);
+  --accent-text: #1d4ed8;
+  --accent-text-dark: #93c5fd;
+  --accent-ring: rgba(37, 99, 235, 0.2);
+
+  /* Backgrounds & surfaces */
+  --canvas-bg: #eff6ff;
+  --canvas-gradient: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%);
+  --canvas-bg-dark: #07122b;
+  --canvas-gradient-dark: linear-gradient(180deg, #07122b 0%, #0b1936 100%);
+  --surface-main: #ffffff;
+  --surface-sidebar: #ffffff;
+  --surface-secondary: #f1f7fe;
+  --surface-dark: #0d1d3a;
   --card-border: #dbeafe;
   --card-border-dark: rgba(56, 189, 248, 0.2);
-  --card-shadow: 0 1px 2px rgba(12, 74, 110, 0.04), 0 8px 24px -14px rgba(2, 132, 199, 0.16);
-  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(14, 165, 233, 0.25);
-  --accent: #0284c7;
-  --accent-2: #2563eb;
-  --accent-hover: #0369a1;
-  --accent-soft: #e0f2fe;
-  --accent-soft-dark: rgba(2, 132, 199, 0.22);
-  --accent-text: #0369a1;
-  --accent-text-dark: #7dd3fc;
-  --accent-ring: rgba(2, 132, 199, 0.2);
+  --card-shadow: 0 1px 2px rgba(23, 37, 84, 0.04), 0 8px 24px -14px rgba(37, 99, 235, 0.14);
+  --card-shadow-dark: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -16px rgba(56, 189, 248, 0.22);
+
+  /* Typography */
+  --text-primary: #172554;
+  --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+  --text-inverse: #ffffff;
+
+  /* Status colors */
+  --status-income: #16a34a;
+  --status-expense: #ef4444;
+  --status-savings: #0ea5e9;
+  --status-warning: #f59e0b;
+  --status-success: #22c55e;
 }
 
 html[data-theme="emerald"] {
@@ -199,6 +219,49 @@ html[data-theme="rose"] {
   --accent-text: #be123c;
   --accent-text-dark: #fda4af;
   --accent-ring: rgba(225, 29, 72, 0.2);
+}
+
+/* Ocean Blue exact typography & secondary surface consistency in light mode */
+html:not(.dark)[data-theme="ocean"] body,
+html:not(.dark)[data-theme="ocean"] .app-canvas h1,
+html:not(.dark)[data-theme="ocean"] .app-canvas h2,
+html:not(.dark)[data-theme="ocean"] .app-canvas h3,
+html:not(.dark)[data-theme="ocean"] .app-canvas .text-slate-900 {
+  color: #172554;
+}
+
+html:not(.dark)[data-theme="ocean"] .app-canvas .text-slate-600 {
+  color: #64748b;
+}
+
+html:not(.dark)[data-theme="ocean"] .app-canvas .text-slate-500,
+html:not(.dark)[data-theme="ocean"] .app-canvas .text-slate-400 {
+  color: #94a3b8;
+}
+
+html:not(.dark)[data-theme="ocean"] .app-canvas .bg-slate-50\/70,
+html:not(.dark)[data-theme="ocean"] .app-canvas .bg-slate-100 {
+  background-color: #f1f7fe;
+}
+
+/* Status utility overrides bound to exact hex palette */
+html:not(.dark) .app-canvas .text-emerald-700,
+html:not(.dark) .app-canvas .text-emerald-600 {
+  color: var(--status-income);
+}
+html:not(.dark) .app-canvas .text-red-600,
+html:not(.dark) .app-canvas .text-red-700 {
+  color: var(--status-expense);
+}
+html:not(.dark) .app-canvas .text-amber-700,
+html:not(.dark) .app-canvas .text-amber-600 {
+  color: var(--status-warning);
+}
+.app-canvas .bg-emerald-600 {
+  background-color: var(--status-success);
+}
+.app-canvas .bg-red-600 {
+  background-color: var(--status-expense);
 }
 
 /* Soft gradient canvas & clean white cards */

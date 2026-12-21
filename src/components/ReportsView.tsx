@@ -629,7 +629,7 @@ export function ReportsView({
                   />
                   <Bar
                     dataKey="current"
-                    fill="#0284C7"
+                    fill="#2563EB"
                     radius={[5, 5, 0, 0]}
                     maxBarSize={30}
                     isAnimationActive={false}

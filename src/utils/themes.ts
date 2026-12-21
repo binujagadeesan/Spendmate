@@ -19,10 +19,10 @@ export const APP_THEMES: AppThemeOption[] = [
   {
     id: 'ocean',
     label: 'Ocean Blue',
-    description: 'Soft blue gradient & sky accents',
-    accent: '#0284C7',
-    lightGradient: 'linear-gradient(145deg, #F4F9FF 0%, #E8F3FF 50%, #DCEBFF 100%)',
-    darkGradient: 'linear-gradient(145deg, #061224 0%, #0B1F3D 52%, #07162D 100%)',
+    description: 'Primary blue #2563EB & soft blue gradient',
+    accent: '#2563EB',
+    lightGradient: 'linear-gradient(180deg, #EFF6FF 0%, #F8FAFC 100%)',
+    darkGradient: 'linear-gradient(180deg, #07122B 0%, #0B1936 100%)',
   },
   {
     id: 'emerald',

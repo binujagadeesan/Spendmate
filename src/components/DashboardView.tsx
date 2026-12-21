@@ -323,8 +323,8 @@ export function DashboardView({
                 <AreaChart data={cumulativeChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="cumFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0284C7" stopOpacity={0.24} />
-                      <stop offset="95%" stopColor="#0284C7" stopOpacity={0.02} />
+                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#38BDF8" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -347,7 +347,7 @@ export function DashboardView({
                   <Area
                     type="monotone"
                     dataKey="cumulative"
-                    stroke="#0284C7"
+                    stroke="#2563EB"
                     strokeWidth={2.2}
                     fill="url(#cumFill)"
                     isAnimationActive={false}
@@ -585,7 +585,7 @@ export function DashboardView({
                       formatter={(value) => (value === 'previous' ? prevLabel : currLabel)}
                     />
                     <Bar dataKey="previous" fill={isDark ? '#475569' : '#94A3B8'} radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                    <Bar dataKey="current" fill="#0284C7" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                    <Bar dataKey="current" fill="#2563EB" radius={[5, 5, 0, 0]} maxBarSize={28} isAnimationActive={false} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -623,7 +623,7 @@ export function DashboardView({
                   contentStyle={tooltipStyle}
                   formatter={(v: unknown) => [`₹${Number(v).toLocaleString('en-IN')}`, 'Total']}
                 />
-                <Bar dataKey="total" fill="#0369A1" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive={false} />
+                <Bar dataKey="total" fill="#1D4ED8" radius={[6, 6, 0, 0]} maxBarSize={38} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
