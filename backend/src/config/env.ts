@@ -18,4 +18,5 @@ export const env = {
     .map((o) => o.trim())
     .filter(Boolean),
   appUrl: (process.env.APP_URL || '').trim(),
+  adminKey: (process.env.ADMIN_KEY || '').trim(),
 };

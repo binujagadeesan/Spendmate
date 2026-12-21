@@ -31,6 +31,7 @@ import {
 } from '../utils/dates.ts';
 import { paiseToRupees, rupeesToPaise, splitEqualPaise } from '../utils/money.ts';
 import { isValidMobileInput, looksLikeMobile, normalizeMobile } from '../utils/phone.ts';
+import { adminRouter } from './admin.ts';
 
 export const apiRouter = Router();
 
@@ -465,6 +466,9 @@ apiRouter.post('/auth/logout', (req, res) => {
   clearSessionCookie(req, res);
   res.json({ ok: true });
 });
+
+// ---------- ADMIN (independent auth via ADMIN_KEY) ----------
+apiRouter.use('/admin', adminRouter);
 
 // ---------- PROTECTED ROUTES ----------
 apiRouter.use(requireAuth);
