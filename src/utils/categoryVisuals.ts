@@ -34,9 +34,15 @@ const IMAGE_RULES: Array<{ words: string[]; url: string }> = [
   },
 ];
 
+export const CATEGORY_IMAGE_OPTIONS: Array<{ key: string; url: string; label: string }> = [
+  { key: 'img:ott', url: '/images/ott-subscription.png', label: 'OTT Subscription' },
+];
+
 export function resolveCategoryImageUrl(name: string, customIcon?: string): string | undefined {
   if (customIcon && customIcon.trim()) {
-    return undefined;
+    const trimmed = customIcon.trim();
+    const explicit = CATEGORY_IMAGE_OPTIONS.find((opt) => opt.key === trimmed);
+    return explicit ? explicit.url : undefined;
   }
   const normalized = (name || '').trim().toLowerCase();
   if (!normalized) return undefined;

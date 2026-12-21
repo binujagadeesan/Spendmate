@@ -4,7 +4,9 @@ import { apiRequest } from '../api/client.ts';
 import { BudgetResponse, Category, CategoryBudgetSummary } from '../types.ts';
 import {
   CATEGORY_ICON_OPTIONS,
+  CATEGORY_IMAGE_OPTIONS,
   resolveCategoryEmoji,
+  resolveCategoryImageUrl,
   resolveCategoryVisual,
 } from '../utils/categoryVisuals.ts';
 import { formatInr, formatMonthLabel, formatShortDate, paiseToRupeesInput } from '../utils/format.ts';
@@ -584,16 +586,59 @@ export function BudgetsView({
                   onClick={() =>
                     setEditingCategoryMeta((prev) => (prev ? { ...prev, icon: '' } : prev))
                   }
-                  className={`text-xs font-medium px-2 py-0.5 rounded-md ${
+                  className={`text-xs font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1.5 ${
                     !editingCategoryMeta.icon
                       ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
                       : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
-                  Auto ({resolveCategoryEmoji(editingCategoryMeta.name)})
+                  <span>Auto (</span>
+                  {(() => {
+                    const autoImg = resolveCategoryImageUrl(editingCategoryMeta.name);
+                    return autoImg ? (
+                      <img
+                        src={autoImg}
+                        alt=""
+                        className="h-4 w-6 rounded-xs object-cover inline-block"
+                      />
+                    ) : (
+                      <span>{resolveCategoryEmoji(editingCategoryMeta.name)}</span>
+                    );
+                  })()}
+                  <span>)</span>
                 </button>
               </div>
               <div className="grid grid-cols-8 gap-1.5 p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
+                {CATEGORY_IMAGE_OPTIONS.map((img) => {
+                  const autoMatched =
+                    !editingCategoryMeta.icon &&
+                    resolveCategoryImageUrl(editingCategoryMeta.name) === img.url;
+                  const active = editingCategoryMeta.icon === img.key || autoMatched;
+                  return (
+                    <button
+                      key={img.key}
+                      type="button"
+                      title={img.label}
+                      aria-label={img.label}
+                      onClick={() =>
+                        setEditingCategoryMeta((prev) =>
+                          prev ? { ...prev, icon: img.key } : prev
+                        )
+                      }
+                      className={`h-9 rounded-lg overflow-hidden flex items-center justify-center p-0.5 transition-colors ${
+                        active
+                          ? 'bg-emerald-100 dark:bg-emerald-900/60 ring-2 ring-emerald-500'
+                          : 'hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.label}
+                        className="h-full w-full object-cover rounded-md"
+                      />
+                    </button>
+                  );
+                })}
                 {CATEGORY_ICON_OPTIONS.map((emoji) => (
                   <button
                     key={emoji}
