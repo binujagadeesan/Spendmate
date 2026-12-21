@@ -2,6 +2,11 @@ export interface CategoryVisual {
   emoji: string;
   bgTint: string;
   borderTint: string;
+  cardBg: string;
+  cardBgDark: string;
+  cardBorder: string;
+  cardBorderDark: string;
+  accentColor: string;
 }
 
 const KEYWORD_EMOJIS: Array<{ words: string[]; emoji: string }> = [
@@ -134,7 +139,12 @@ export function resolveCategoryVisual(
   const safeColor = /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '#059669';
   return {
     emoji: resolveCategoryEmoji(name, customIcon),
-    bgTint: `${safeColor}1F`,
-    borderTint: `${safeColor}45`,
+    bgTint: `${safeColor}29`,
+    borderTint: `${safeColor}55`,
+    cardBg: `linear-gradient(135deg, ${safeColor}22 0%, ${safeColor}0D 100%)`,
+    cardBgDark: `linear-gradient(135deg, ${safeColor}33 0%, ${safeColor}14 100%)`,
+    cardBorder: `${safeColor}45`,
+    cardBorderDark: `${safeColor}55`,
+    accentColor: safeColor,
   };
 }

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { CSSProperties, FormEvent, useState } from 'react';
 import { AlertTriangle, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiRequest } from '../api/client.ts';
 import { BudgetResponse, Category, CategoryBudgetSummary } from '../types.ts';
@@ -331,9 +331,20 @@ export function BudgetsView({
               key={item.categoryId}
               className={`rounded-2xl border p-5 space-y-4 transition-colors ${
                 isOver
-                  ? 'bg-red-50/70 dark:bg-red-950/25 border-red-300 dark:border-red-900/70'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  ? 'bg-red-50/90 dark:bg-red-950/35 border-red-300 dark:border-red-900/70 border-l-4 border-l-red-600'
+                  : 'cat-card'
               }`}
+              style={
+                !isOver
+                  ? ({
+                      '--cat-bg': visual.cardBg,
+                      '--cat-bg-dark': visual.cardBgDark,
+                      '--cat-border': visual.cardBorder,
+                      '--cat-border-dark': visual.cardBorderDark,
+                      '--cat-accent': visual.accentColor,
+                    } as CSSProperties)
+                  : undefined
+              }
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -373,7 +384,7 @@ export function BudgetsView({
                   <button
                     type="button"
                     onClick={() => openEditBudget(item)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300/80 dark:border-slate-700 bg-white/85 dark:bg-slate-900/85 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap"
                   >
                     Set limit
                   </button>
@@ -416,7 +427,7 @@ export function BudgetsView({
                     </span>
                   </div>
                   {item.dailyLimitPaise && (
-                    <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${item.dailyStatus === 'over' ? 'bg-red-600' : 'bg-emerald-600'}`}
                         style={{ width: `${dailyPct}%` }}
@@ -435,7 +446,7 @@ export function BudgetsView({
                     </span>
                   </div>
                   {item.monthlyLimitPaise && (
-                    <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-2 rounded-full bg-black/8 dark:bg-white/10 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${item.monthlyStatus === 'over' ? 'bg-red-600' : 'bg-emerald-600'}`}
                         style={{ width: `${monthlyPct}%` }}

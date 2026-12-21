@@ -109,3 +109,16 @@ html.dark .theme-bar {
   background-color: #0f172a;
   border-color: #1e293b;
 }
+
+/* Color-tinted category cards matching each category's icon & color */
+.cat-card {
+  background: var(--cat-bg);
+  border-color: var(--cat-border);
+  border-left-width: 4px;
+  border-left-color: var(--cat-accent);
+}
+html.dark .cat-card {
+  background: var(--cat-bg-dark);
+  border-color: var(--cat-border-dark);
+  border-left-color: var(--cat-accent);
+}
