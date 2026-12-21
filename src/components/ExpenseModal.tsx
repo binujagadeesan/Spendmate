@@ -154,7 +154,7 @@ export function ExpenseModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="expense-modal-title"

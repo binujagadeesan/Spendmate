@@ -887,7 +887,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
         {/* Create Group Modal */}
         {showCreateGroup && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
             <form onSubmit={handleCreateGroup} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Create group
@@ -977,7 +977,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
         {/* Join Group Modal */}
         {showJoinGroup && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
             <form onSubmit={handleJoinGroup} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                 Join group
@@ -1006,7 +1006,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
         {/* Delete Group Confirmation Modal */}
         {deleteTarget && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
             <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl p-6 space-y-4">
               <div className="space-y-1">
                 <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
@@ -1884,7 +1884,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
       {/* Edit Group Modal */}
       {showEditGroup && detail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <form onSubmit={handleUpdateGroup} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               Edit group
@@ -1972,7 +1972,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
       {/* Delete Group Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900/60 rounded-2xl p-6 space-y-4">
             <div className="space-y-1">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
@@ -2010,7 +2010,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
       {/* Add Member Modal */}
       {showAddMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <form onSubmit={handleAddMember} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4">
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
               Add group member
@@ -2053,7 +2053,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
       {/* Add Group Expense Modal */}
       {showAddExpense && detail && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4" role="dialog" aria-modal="true">
           <form onSubmit={handleCreateGroupExpense} className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
@@ -2220,7 +2220,7 @@ export function GroupsView({ initialGroups, onGlobalRefresh }: GroupsViewProps) 
 
       {/* Payment Recording & Verification Modal */}
       {payingContext && detail && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4" role="dialog" aria-modal="true">
           <form onSubmit={handleSubmitPayment} className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">

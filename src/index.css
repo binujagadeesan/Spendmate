@@ -10,8 +10,17 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     color-scheme: light;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  button, a, select, input, [role="button"] {
+    touch-action: manipulation;
   }
 
   html.dark {

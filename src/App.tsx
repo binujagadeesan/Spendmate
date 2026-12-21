@@ -5,7 +5,6 @@ import {
   LogOut,
   Moon,
   PiggyBank,
-  Plus,
   ReceiptText,
   Settings,
   Sun,
@@ -417,7 +416,7 @@ function SpendMateShell() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
         {/* Compact Mobile Top Bar */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 flex items-center justify-between bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <div className="h-7 w-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
               <Wallet className="h-4 w-4" />
@@ -425,7 +424,7 @@ function SpendMateShell() {
             <span className="font-display text-base font-bold tracking-tight">SpendMate</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={toggleTheme}
@@ -441,15 +440,6 @@ function SpendMateShell() {
               className="h-10 w-10 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300"
             >
               <Settings className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={openNewExpense}
-              aria-label="Add expense"
-              className="h-9 px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add</span>
             </button>
           </div>
         </header>
@@ -534,7 +524,7 @@ function SpendMateShell() {
         {/* Mobile Fixed Bottom Navigation (5 tabs, <= 60px height) */}
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
         >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
