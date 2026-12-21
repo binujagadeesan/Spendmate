@@ -32,10 +32,15 @@ const IMAGE_RULES: Array<{ words: string[]; url: string }> = [
     ],
     url: '/images/ott-subscription.png',
   },
+  {
+    words: ['swimming', 'swimming pool', 'swim', 'pool', 'swimmer'],
+    url: '/images/swimming-pool.png',
+  },
 ];
 
 export const CATEGORY_IMAGE_OPTIONS: Array<{ key: string; url: string; label: string }> = [
   { key: 'img:ott', url: '/images/ott-subscription.png', label: 'OTT Subscription' },
+  { key: 'img:pool', url: '/images/swimming-pool.png', label: 'Swimming Pool' },
 ];
 
 export function resolveCategoryImageUrl(name: string, customIcon?: string): string | undefined {
