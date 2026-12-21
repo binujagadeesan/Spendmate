@@ -6,10 +6,12 @@ import {
   Eye,
   LayoutDashboard,
   LogOut,
+  Moon,
   PieChart as PieChartIcon,
   RefreshCw,
   Search,
   Shield,
+  Sun,
   Trash2,
   TrendingUp,
   Users,
@@ -116,6 +118,24 @@ export function AdminView() {
   const [selectedDetail, setSelectedDetail] = useState<AdminUserDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('spendmate_admin_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) root.classList.add('dark');
+    else root.classList.remove('dark');
+    try {
+      localStorage.setItem('spendmate_admin_theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDark]);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -357,6 +377,14 @@ export function AdminView() {
         <div className="p-3 border-t border-slate-200/70 space-y-2 shrink-0">
           <button
             type="button"
+            onClick={() => setIsDark((v) => !v)}
+            className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
+          >
+            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               window.location.href = '/api/admin/export-logins';
             }}
@@ -395,6 +423,14 @@ export function AdminView() {
               <span className="font-display text-sm font-bold">SpendMate Admin</span>
             </div>
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsDark((v) => !v)}
+                aria-label="Toggle theme"
+                className="h-8 w-8 rounded-lg border border-slate-300 bg-white inline-flex items-center justify-center"
+              >
+                {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
               <button
                 type="button"
                 onClick={loadOverview}
