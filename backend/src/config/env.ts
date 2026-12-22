@@ -26,6 +26,6 @@ export const env = {
   smtpUser: (process.env.SMTP_USER || '').trim(),
   smtpPass: (process.env.SMTP_PASS || '').replace(/\s+/g, '').trim(),
   smtpFrom: (process.env.SMTP_FROM || '').trim(),
-  resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+  resendApiKey: (process.env.RESEND_API_KEY || process.env.secret || '').trim(),
   resendFrom: (process.env.RESEND_FROM || '').trim(),
 };
