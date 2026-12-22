@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import { env } from '../config/env.ts';
 
 export function isEmailConfigured(): boolean {
-  return Boolean(env.smtpUser && env.smtpPass);
+  return Boolean(env.resendApiKey || (env.smtpUser && env.smtpPass));
 }
 
 export async function sendPasswordResetEmail(options: {
@@ -26,22 +26,18 @@ export async function sendPasswordResetEmail(options: {
 
   const from = env.smtpFrom || `SpendMate <${env.smtpUser}>`;
   const safeName = options.name.trim() || 'there';
-
-  await transporter.sendMail({
-    from,
-    to: options.to,
-    subject: 'Reset your SpendMate password',
-    text: [
-      `Hi ${safeName},`,
-      '',
-      'We received a request to reset your SpendMate password.',
-      'Click the link below to set a new password (valid for 15 minutes):',
-      '',
-      options.resetUrl,
-      '',
-      'If you did not request this, you can safely ignore this email.',
-    ].join('\n'),
-    html: `
+  const subject = 'Reset your SpendMate password';
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    'We received a request to reset your SpendMate password.',
+    'Click the link below to set a new password (valid for 15 minutes):',
+    '',
+    options.resetUrl,
+    '',
+    'If you did not request this, you can safely ignore this email.',
+  ].join('\n');
+  const html = `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #f3faf5; border: 1px solid #b7dec0; border-radius: 14px;">
         <h2 style="margin: 0 0 12px; color: #065f46; font-size: 20px;">Reset your SpendMate password</h2>
         <p style="margin: 0 0 16px; color: #1e293b; font-size: 14px; line-height: 1.5;">
@@ -62,7 +58,37 @@ export async function sendPasswordResetEmail(options: {
           If you did not request this, you can safely ignore this email.
         </p>
       </div>
-    `,
+    `;
+
+  if (env.resendApiKey) {
+    const resendFrom = env.resendFrom || 'SpendMate <onboarding@resend.dev>';
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: resendFrom,
+        to: [options.to],
+        subject,
+        text,
+        html,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Resend API error ${res.status}: ${errText}`);
+    }
+    return true;
+  }
+
+  await transporter.sendMail({
+    from,
+    to: options.to,
+    subject,
+    text,
+    html,
   });
 
   return true;
