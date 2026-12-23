@@ -108,6 +108,8 @@ export function AdminView() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [syncingMysql, setSyncingMysql] = useState(false);
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
@@ -197,6 +199,31 @@ export function AdminView() {
     setAuthenticated(false);
     setStats(null);
     setUsers([]);
+  }
+
+  async function handleSyncMysql() {
+    setSyncingMysql(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/sync-mysql', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.error || 'Could not sync to MySQL.');
+        return;
+      }
+      const c = data.counts || {};
+      setNotice(
+        `Synced to MySQL: ${c.users ?? 0} users, ${c.categories ?? 0} categories, ${c.expenses ?? 0} expenses, ${c.budgets ?? 0} budgets, ${c.groups ?? 0} groups.`
+      );
+    } catch {
+      setError('Network error while syncing to MySQL.');
+    } finally {
+      setSyncingMysql(false);
+    }
   }
 
   async function handleViewUser(userId: string) {
@@ -395,6 +422,15 @@ export function AdminView() {
           </button>
           <button
             type="button"
+            disabled={syncingMysql}
+            onClick={handleSyncMysql}
+            className="w-full h-9 px-3 rounded-lg border border-emerald-300 bg-white text-emerald-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingMysql ? 'animate-spin' : ''}`} />
+            <span>{syncingMysql ? 'Syncing MySQL...' : 'Sync to MySQL'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               window.location.href = '/api/admin/export-mysql';
             }}
@@ -500,6 +536,11 @@ export function AdminView() {
           {error && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
+            </div>
+          )}
+          {notice && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              {notice}
             </div>
           )}
 

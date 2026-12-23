@@ -13,6 +13,7 @@ import {
   UserModel,
 } from '../models/index.ts';
 import { buildExcelBuffer } from '../utils/excel.ts';
+import { isMysqlConfigured, syncMongoToMysql } from '../utils/mysqlSync.ts';
 
 export const adminRouter = Router();
 
@@ -308,6 +309,26 @@ function sqlDateTime(val: unknown): string {
   if (Number.isNaN(d.getTime())) return 'NULL';
   return `'${d.toISOString().slice(0, 19).replace('T', ' ')}'`;
 }
+
+adminRouter.post('/sync-mysql', requireAdmin, async (_req: Request, res: Response) => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: 'MongoDB is not connected.' });
+    return;
+  }
+  if (!isMysqlConfigured()) {
+    res.status(400).json({
+      error: 'MYSQL_URL is not configured yet. Add MYSQL_URL in Vercel Environment Variables and redeploy.',
+    });
+    return;
+  }
+  try {
+    const counts = await syncMongoToMysql();
+    res.json({ ok: true, counts });
+  } catch (err) {
+    console.error('[admin/sync-mysql]', (err as Error)?.message || err);
+    res.status(500).json({ error: (err as Error)?.message || 'Could not sync to MySQL.' });
+  }
+});
 
 adminRouter.get('/export-mysql', requireAdmin, async (_req: Request, res: Response) => {
   if (!isMongoConnected()) {

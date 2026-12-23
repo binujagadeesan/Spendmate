@@ -28,4 +28,5 @@ export const env = {
   smtpFrom: (process.env.SMTP_FROM || '').trim(),
   resendApiKey: (process.env.RESEND_API_KEY || process.env.secret || '').trim(),
   resendFrom: (process.env.RESEND_FROM || '').trim(),
+  mysqlUrl: (process.env.MYSQL_URL || '').trim(),
 };
