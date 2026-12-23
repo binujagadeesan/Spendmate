@@ -292,6 +292,138 @@ adminRouter.get('/export-logins', requireAdmin, async (_req: Request, res: Respo
   }
 });
 
+function sqlStr(val: unknown): string {
+  if (val === null || val === undefined) return 'NULL';
+  const s = String(val)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+  return `'${s}'`;
+}
+
+function sqlDateTime(val: unknown): string {
+  if (!val) return 'NULL';
+  const d = val instanceof Date ? val : new Date(String(val));
+  if (Number.isNaN(d.getTime())) return 'NULL';
+  return `'${d.toISOString().slice(0, 19).replace('T', ' ')}'`;
+}
+
+adminRouter.get('/export-mysql', requireAdmin, async (_req: Request, res: Response) => {
+  if (!isMongoConnected()) {
+    res.status(503).json({ error: 'Database is not connected.' });
+    return;
+  }
+  try {
+    const [users, categories, expenses, budgets, groups] = await Promise.all([
+      UserModel.find({}, { name: 1, email: 1, mobile: 1, currency: 1, theme: 1, lastLoginAt: 1, createdAt: 1 }).lean(),
+      CategoryModel.find({}).lean(),
+      ExpenseModel.find({}).lean(),
+      BudgetModel.find({}).lean(),
+      GroupModel.find({}).lean(),
+    ]);
+
+    const lines: string[] = [
+      '-- SpendMate MySQL Export',
+      `-- Generated at ${new Date().toISOString()}`,
+      'CREATE DATABASE IF NOT EXISTS `spendmate` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
+      'USE `spendmate`;',
+      '',
+      'DROP TABLE IF EXISTS `expenses`;',
+      'DROP TABLE IF EXISTS `budgets`;',
+      'DROP TABLE IF EXISTS `categories`;',
+      'DROP TABLE IF EXISTS `groups_tbl`;',
+      'DROP TABLE IF EXISTS `users`;',
+      '',
+      'CREATE TABLE `users` (',
+      '  `id` VARCHAR(64) PRIMARY KEY,',
+      '  `name` VARCHAR(100) NOT NULL,',
+      '  `email` VARCHAR(160) NOT NULL,',
+      '  `mobile` VARCHAR(32) DEFAULT NULL,',
+      '  `currency` VARCHAR(10) DEFAULT \'INR\',',
+      '  `theme` VARCHAR(10) DEFAULT \'light\',',
+      '  `last_login_at` DATETIME DEFAULT NULL,',
+      '  `created_at` DATETIME DEFAULT NULL',
+      ');',
+      '',
+      'CREATE TABLE `categories` (',
+      '  `id` VARCHAR(64) PRIMARY KEY,',
+      '  `user_id` VARCHAR(64) NOT NULL,',
+      '  `name` VARCHAR(100) NOT NULL,',
+      '  `color` VARCHAR(20) NOT NULL,',
+      '  `is_default` TINYINT(1) DEFAULT 0,',
+      '  `created_at` DATETIME DEFAULT NULL',
+      ');',
+      '',
+      'CREATE TABLE `expenses` (',
+      '  `id` VARCHAR(64) PRIMARY KEY,',
+      '  `user_id` VARCHAR(64) NOT NULL,',
+      '  `category_id` VARCHAR(64) NOT NULL,',
+      '  `amount_rupees` DECIMAL(12,2) NOT NULL,',
+      '  `expense_date` DATE NOT NULL,',
+      '  `description` VARCHAR(255) DEFAULT \'\',',
+      '  `payment_method` VARCHAR(32) NOT NULL,',
+      '  `created_at` DATETIME DEFAULT NULL',
+      ');',
+      '',
+      'CREATE TABLE `budgets` (',
+      '  `id` VARCHAR(64) PRIMARY KEY,',
+      '  `user_id` VARCHAR(64) NOT NULL,',
+      '  `category_id` VARCHAR(64) NOT NULL,',
+      '  `daily_limit_rupees` DECIMAL(12,2) DEFAULT NULL,',
+      '  `monthly_limit_rupees` DECIMAL(12,2) DEFAULT NULL',
+      ');',
+      '',
+      'CREATE TABLE `groups_tbl` (',
+      '  `id` VARCHAR(64) PRIMARY KEY,',
+      '  `name` VARCHAR(120) NOT NULL,',
+      '  `category` VARCHAR(60) DEFAULT \'General\',',
+      '  `color` VARCHAR(20) DEFAULT \'#059669\',',
+      '  `created_by` VARCHAR(64) NOT NULL,',
+      '  `invite_code` VARCHAR(20) NOT NULL,',
+      '  `created_at` DATETIME DEFAULT NULL',
+      ');',
+      '',
+    ];
+
+    for (const u of users as any[]) {
+      lines.push(
+        `INSERT INTO \`users\` (\`id\`, \`name\`, \`email\`, \`mobile\`, \`currency\`, \`theme\`, \`last_login_at\`, \`created_at\`) VALUES (${sqlStr(u._id)}, ${sqlStr(u.name)}, ${sqlStr(u.email)}, ${sqlStr(u.mobile || '')}, ${sqlStr(u.currency || 'INR')}, ${sqlStr(u.theme || 'light')}, ${sqlDateTime(u.lastLoginAt)}, ${sqlDateTime(u.createdAt)});`
+      );
+    }
+    for (const c of categories as any[]) {
+      lines.push(
+        `INSERT INTO \`categories\` (\`id\`, \`user_id\`, \`name\`, \`color\`, \`is_default\`, \`created_at\`) VALUES (${sqlStr(c._id)}, ${sqlStr(c.userId)}, ${sqlStr(c.name)}, ${sqlStr(c.color || '#059669')}, ${c.isDefault ? 1 : 0}, ${sqlDateTime(c.createdAt)});`
+      );
+    }
+    for (const e of expenses as any[]) {
+      const rupees = (Number(e.amountPaise || 0) / 100).toFixed(2);
+      lines.push(
+        `INSERT INTO \`expenses\` (\`id\`, \`user_id\`, \`category_id\`, \`amount_rupees\`, \`expense_date\`, \`description\`, \`payment_method\`, \`created_at\`) VALUES (${sqlStr(e._id)}, ${sqlStr(e.userId)}, ${sqlStr(e.categoryId)}, ${rupees}, ${sqlStr(e.date)}, ${sqlStr(e.description || '')}, ${sqlStr(e.paymentMethod || 'UPI')}, ${sqlDateTime(e.createdAt)});`
+      );
+    }
+    for (const b of budgets as any[]) {
+      const daily = b.dailyLimitPaise != null ? (Number(b.dailyLimitPaise) / 100).toFixed(2) : 'NULL';
+      const monthly = b.monthlyLimitPaise != null ? (Number(b.monthlyLimitPaise) / 100).toFixed(2) : 'NULL';
+      lines.push(
+        `INSERT INTO \`budgets\` (\`id\`, \`user_id\`, \`category_id\`, \`daily_limit_rupees\`, \`monthly_limit_rupees\`) VALUES (${sqlStr(b._id)}, ${sqlStr(b.userId)}, ${sqlStr(b.categoryId)}, ${daily}, ${monthly});`
+      );
+    }
+    for (const g of groups as any[]) {
+      lines.push(
+        `INSERT INTO \`groups_tbl\` (\`id\`, \`name\`, \`category\`, \`color\`, \`created_by\`, \`invite_code\`, \`created_at\`) VALUES (${sqlStr(g._id)}, ${sqlStr(g.name)}, ${sqlStr(g.category || 'General')}, ${sqlStr(g.color || '#059669')}, ${sqlStr(g.createdBy)}, ${sqlStr(g.inviteCode || '')}, ${sqlDateTime(g.createdAt)});`
+      );
+    }
+
+    res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="spendmate-mysql.sql"');
+    res.send(lines.join('\n'));
+  } catch (err) {
+    console.error('[admin/export-mysql]', (err as Error)?.message || err);
+    res.status(500).json({ error: 'Could not export MySQL script.' });
+  }
+});
+
 adminRouter.get('/users/:userId/details', requireAdmin, async (req: Request, res: Response) => {
   if (!isMongoConnected()) {
     res.status(503).json({ error: 'Database is not connected.' });

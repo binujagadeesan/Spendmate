@@ -393,6 +393,16 @@ export function AdminView() {
             <Download className="h-3.5 w-3.5" />
             <span>Export Excel</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.href = '/api/admin/export-mysql';
+            }}
+            className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export MySQL (.sql)</span>
+          </button>
           <a
             href="/"
             className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium inline-flex items-center justify-center gap-1.5"
